@@ -1,0 +1,9 @@
+# Never commit client data. Data lives in the folder chosen inside the app.
+ClientDesk-data.json
+*.json.bak
+backups/
+exports/
+*.csv
+*.pdf
+Thumbs.db
+desktop.ini

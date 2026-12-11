@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Client Desk</title>
+<link rel="icon" href="icon.png">
+<!-- Client Desk: mortgage client CRM. Runs offline in Microsoft Edge or Google Chrome.
+     Client data is NOT stored here: it lives in ClientDesk-data.json inside the folder you choose. -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#211e1b);--ink:light-dark(#141210,#eeeae4);--mute:light-dark(#625d56,#a8a198);--rule:light-dark(#cfcac2,#38332e);--brick:light-dark(#c8371e,#f0674c);--amber:light-dark(#9a6400,#f0b54a);--green:light-dark(#2f6b2a,#8fcf86);--soft:light-dark(#f3f1ed,#2a2622)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.05;font-weight:700}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:40px;padding:0 16px;border-radius:6px;border:1px solid var(--ink);background:transparent}
+button.pri{background:var(--brick);border-color:var(--brick);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--brick);outline-offset:2px}
+input,select,textarea{font-size:15px;width:100%;min-height:40px;padding:7px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--panel)}
+.wrap{max-width:1400px;margin:0 auto;padding:0 18px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{background:var(--ink);color:var(--bg)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-block:12px}
+.top h1{font-size:30px;margin-right:auto}
+.top nav{display:flex;gap:4px;flex-wrap:wrap}
+.top button{border-color:transparent;color:var(--bg)}
+.top nav button[aria-current=page],.top .outline{border-color:var(--bg)}
+.top button.pri{color:#fff}
+.stats{background:var(--brick);color:#fff}
+.stats .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.stat{padding:12px 16px;border-left:1px solid rgba(255,255,255,.25)}
+.stat:first-child{border-left:0}
+.stat b{display:block;font-size:26px;line-height:1.1}
+.stat span{font-size:13px;opacity:.9}
+main{padding-block:20px 48px}
+.msg{padding:24px;background:var(--panel);border:1px solid var(--rule);border-radius:8px;max-width:720px}
+.msg h2{font-size:26px;margin-bottom:10px}
+.msg p{margin:0 0 14px}
+.app{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;align-items:start}
+.list{background:var(--panel);border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.list .tools{padding:12px;border-bottom:1px solid var(--rule);display:grid;gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:34px;padding:0 12px;font-size:14px;border-color:var(--rule)}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rows{max-height:72vh;overflow:auto}
+.row{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--rule);border-radius:0;padding:11px 14px;min-height:58px;background:transparent}
+.row[aria-selected=true]{background:var(--soft);box-shadow:inset 4px 0 0 var(--brick)}
+.row small{display:block;color:var(--mute);font-size:13px}
+.tag{font-size:13px;font-weight:600;white-space:nowrap;align-self:center}
+.t-now{color:var(--brick)}.t-soon{color:var(--amber)}.t-ok{color:var(--green)}.t-done{color:var(--mute)}
+.prof{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:22px}
+.ph{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;border-bottom:2px solid var(--ink);padding-bottom:14px}
+.ph h2{font-size:34px;margin-right:auto}
+.ph p{margin:4px 0 0;color:var(--mute);width:100%}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));border-bottom:1px solid var(--rule)}
+.keys div{padding:14px 12px 14px 0}
+.keys span{display:block;font-size:13px;color:var(--mute)}
+.keys b{font-size:22px}
+.secs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px 28px;margin-top:16px}
+.secs h3{font-size:17px;padding:10px 0 6px;border-bottom:1px solid var(--ink)}
+dl{margin:0;display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr)}
+dt,dd{margin:0;padding:7px 0;border-bottom:1px solid var(--rule);font-size:15px}
+dt{color:var(--mute)}
+dd{overflow-wrap:anywhere}
+.back{display:none;margin-bottom:12px}
+@media(max-width:860px){.app{grid-template-columns:1fr}.app.sel .list{display:none}.app:not(.sel) .prof{display:none}.back{display:inline-block}}
+form fieldset{border:0;border-top:2px solid var(--ink);margin:18px 0 0;padding:12px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+form legend{font-weight:700;padding-right:8px}
+form label{font-size:14px;color:var(--mute);display:grid;gap:4px}
+form .wide{grid-column:1/-1}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.danger{border-color:var(--brick);color:var(--brick)}
+.err{color:var(--brick);font-size:14px}
+table{width:100%;border-collapse:collapse;background:var(--panel)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);font-size:15px}
+th{font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:20px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:18px}
+.card h2{font-size:22px;margin-bottom:12px}
+.card label{display:grid;gap:4px;font-size:14px;color:var(--mute);margin-top:12px}
+.bar{display:grid;grid-template-columns:5.5em minmax(0,1fr) 6.5em;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.bar i{display:block;height:18px;background:var(--brick);border-radius:2px}
+.bar em{font-style:normal;text-align:right}
+.yr{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.yr b{font-size:22px;min-width:3em;text-align:center}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.banner{margin-top:14px;padding:12px 14px;border-left:4px solid var(--brick);background:var(--soft);font-size:15px}
+.banner ul{margin:6px 0 0;padding-left:20px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.saved{font-size:13px;opacity:.85;color:var(--bg)}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+<h1>Client Desk</h1>
+<nav id="nav"><button data-v="clients" aria-current="page">Clients</button><button data-v="reminders">Reminders</button><button data-v="earnings">Earnings</button><button data-v="settings">Settings</button></nav>
+<span class="saved" id="saved"></span>
+<button id="loadBtn" class="outline">Load application</button><input type="file" id="appFile" accept="application/pdf,.pdf" hidden>
+<input type="file" id="csvFile" accept=".csv,text/csv" hidden>
+<button class="pri" id="addBtn">+ Add client</button>
+</div></header>
+<section class="stats"><div class="wrap" id="stats"></div></section>
+<main class="wrap" id="main"><div class="msg">Starting…</div></main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DATA_FILE='ClientDesk-data.json',BACKUP_DIR='backups',EXPORT_DIR='exports',KEEP_BACKUPS=60;
+
+/* ---------- Fields ---------- */
+const FIELDS=[
+['Client','name','Client name','text'],['Client','phone','Phone (416-889-8944)','tel'],['Client','email','Email','email'],['Client','birthday','Birthday','date'],
+['Client','coName','Co-applicant','text'],['Client','coPhone','Co-applicant phone','tel'],['Client','coBirthday','Co-applicant birthday','date'],
+['Client','status','Status','select',['Active','Contacted','Renewed','Lost']],['Client','lastContact','Last contact','date'],
+['Mortgage','lender','Lender','text'],['Mortgage','lenderType','Lender type','select',['A lender','B lender','Private (C lender)']],['Mortgage','position','Position','select',['1st','2nd','3rd']],
+['Mortgage','amount','Mortgage amount ($)','number'],['Mortgage','rate','Rate (%)','number'],['Mortgage','rateType','Rate type','select',['Fixed','Variable']],['Mortgage','spread','Spread to prime (%, e.g. 0.09 or -0.5)','number'],['Mortgage','termYrs','Term (yrs)','number'],['Mortgage','amort','Amortization (yrs, blank = interest-only)','number'],
+['Mortgage','start','Mortgage start','date'],['Mortgage','maturity','Maturity date','date'],['Mortgage','value','Property value ($)','number'],['Mortgage','prior','Prior mortgage balance ($)','number'],
+['Mortgage','dealType','Deal type','select',['Purchase','Refinance','Renewal','Switch/Transfer','Private','Commercial']],['Mortgage','appNo','Application no.','text'],['Mortgage','address','Property address','text','wide'],
+['Lawyer','lawyerName','Lawyer name','text'],['Lawyer','lawyerFirm','Law firm','text'],['Lawyer','lawyerPhone','Lawyer phone','tel'],['Lawyer','lawyerEmail','Lawyer email','email'],
+['Commission','commission','Commission ($)','number'],['Commission','extra','Extra income ($)','number'],['Commission','extraSource','Extra source','text'],
+['Notes','notes','Notes','textarea','wide']];
+const NUM=new Set(FIELDS.filter(f=>f[3]==='number').map(f=>f[1]));
+const dig=s=>String(s??'').replace(/\D/g,'');
+const fp=s=>{const d=dig(s).replace(/^1(?=\d{10}$)/,'');return d.length===10?d.slice(0,3)+'-'+d.slice(3,6)+'-'+d.slice(6):String(s??'')};
+
+/* ---------- State ---------- */
+let dir=null,clients=[],growth=3,prime='',loaded=false,backedUpToday=false,fileStamp=0,saving=Promise.resolve();
+let view='clients',sel=null,editing=null,q='',filt='all',yr=new Date().getFullYear(),prefill=null,pnote='';
+const today=(()=>{const d=new Date();d.setHours(0,0,0,0);return d})();
+
+/* ---------- Dates, money, maths ---------- */
+const pd=s=>{if(!s)return null;const[y,m,d]=String(s).split('-').map(Number);return y?new Date(y,m-1,d||1):null};
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const addM=(d,n)=>{const r=new Date(d.getFullYear(),d.getMonth()+n,1);r.setDate(Math.min(d.getDate(),new Date(r.getFullYear(),r.getMonth()+1,0).getDate()));return r};
+const mBetween=(a,b)=>Math.max(0,(b.getFullYear()-a.getFullYear())*12+b.getMonth()-a.getMonth()-(b.getDate()<a.getDate()?1:0));
+const days=d=>Math.round((d-today)/864e5);
+const fd=d=>d?d.toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}):'';
+const money=n=>n==null||n===''||isNaN(n)?'':new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0}).format(n);
+const pct=n=>n==null||isNaN(n)?'–':(n*100).toFixed(1)+'%';
+const nextB=s=>{const b=pd(s);if(!b)return null;let n=new Date(today.getFullYear(),b.getMonth(),b.getDate());if(n<today)n=new Date(today.getFullYear()+1,b.getMonth(),b.getDate());return n};
+const hasSp=c=>c.rateType==='Variable'&&c.spread!==''&&c.spread!=null&&prime!=='';
+const effRate=c=>hasSp(c)?Math.round((+prime + +c.spread)*100)/100:+c.rate;
+function bal(c,k){const L=+c.amount,r=effRate(c),A=+c.amort;if(!L)return null;if(!A||!r)return L;const m=Math.pow(1+r/200,1/6)-1,n=A*12,P=L*m/(1-Math.pow(1+m,-n)),g=Math.pow(1+m,k);return Math.max(0,L*g-P*(g-1)/m)}
+function calc(c){
+const mat=pd(c.maturity),st=pd(c.start),o={mat,st};
+o.callBy=mat?addM(mat,-3):null;o.dCall=o.callBy?days(o.callBy):null;
+o.alert=!mat?'':(c.status==='Renewed'||c.status==='Lost')?'done':o.dCall<=0?'now':o.dCall<=30?'soon':'ok';
+o.nb=nextB(c.birthday);o.cnb=nextB(c.coBirthday);
+const V=+c.value,pr=+c.prior||0;
+if(V&&c.amount){const k=st&&today>st?mBetween(st,mat&&today>mat?mat:today):0;o.cur=(bal(c,k)+pr)/V;
+o.balMat=st&&mat?bal(c,mBetween(st,mat)):+c.amount;const yrs=mat&&mat>today?(mat-today)/31557600000:0;o.fut=(o.balMat+pr)/(V*Math.pow(1+growth/100,yrs))}
+o.earned=(+c.commission||0)+(+c.extra||0);return o}
+const AL={now:['Call now','t-now'],soon:['Call soon','t-soon'],ok:['OK','t-ok'],done:['Done','t-done']};
+const tag=(a,d)=>a?`<span class="tag ${AL[a][1]}">${AL[a][0]}${a==='soon'||a==='now'?' · '+(d<=0?Math.abs(d)+'d late':d+'d'):''}</span>`:'';
+
+/* ---------- Folder storage (File System Access API) ---------- */
+const idb=(mode,fn)=>new Promise((res,rej)=>{const r=indexedDB.open('clientdesk',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>rej(r.error);
+r.onsuccess=()=>{const tx=r.result.transaction('kv',mode),st=tx.objectStore('kv'),q=fn(st);tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)}});
+const idbGet=k=>idb('readonly',s=>s.get(k)).catch(()=>null);
+const idbSet=(k,v)=>idb('readwrite',s=>s.put(v,k)).catch(()=>null);
+
+async function chooseFolder(){
+const h=await window.showDirectoryPicker({id:'clientdesk',mode:'readwrite',startIn:'documents'});
+dir=h;await idbSet('dir',h);backedUpToday=false;await loadData()}
+async function reopenFolder(){
+if(await dir.requestPermission({mode:'readwrite'})==='granted')await loadData()}
+
+async function readFile(name,from=dir){try{const fh=await from.getFileHandle(name);return await fh.getFile()}catch(e){if(e.name==='NotFoundError')return null;throw e}}
+async function writeFile(name,text,to=dir){const fh=await to.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(text);await w.close();return fh}
+
+async function loadData(){
+const f=await readFile(DATA_FILE);let d={version:1,settings:{growth:3,prime:''},clients:[]};
+if(f){const txt=await f.text();if(txt.trim()){try{d=JSON.parse(txt)}catch(e){showMsg(`<h2>Your data file could not be read</h2><p>${esc(DATA_FILE)} in the folder “${esc(dir.name)}” is damaged. Nothing was changed. Restore the newest file from its “${BACKUP_DIR}” folder (rename it to ${esc(DATA_FILE)}), then reopen Client Desk.</p><div class="btns"><button id="pickFolder">Choose another folder</button></div>`);return}}fileStamp=f.lastModified}
+clients=Array.isArray(d.clients)?d.clients:[];growth=typeof d.settings?.growth==='number'?d.settings.growth:3;prime=typeof d.settings?.prime==='number'?d.settings.prime:'';
+loaded=true;if(!f)await saveData();render();setSaved('Data folder: '+dir.name)}
+
+async function backup(){
+if(backedUpToday)return;const f=await readFile(DATA_FILE);if(!f)return;
+const bd=await dir.getDirectoryHandle(BACKUP_DIR,{create:true}),name='ClientDesk-'+iso(new Date())+'.json';
+if(!await readFile(name,bd))await writeFile(name,await f.text(),bd);
+const names=[];for await(const [n,h] of bd.entries())if(h.kind==='file'&&/^ClientDesk-\d{4}-\d{2}-\d{2}\.json$/.test(n))names.push(n);
+names.sort().reverse().slice(KEEP_BACKUPS).forEach(n=>bd.removeEntry(n).catch(()=>{}));
+backedUpToday=true}
+
+function saveData(){
+saving=saving.then(async()=>{
+const cur=await readFile(DATA_FILE);
+if(cur&&fileStamp&&cur.lastModified!==fileStamp){throw new Error('changed')}
+await backup();
+const fh=await writeFile(DATA_FILE,JSON.stringify({version:1,app:'Client Desk',savedAt:new Date().toISOString(),settings:{growth,prime},clients},null,1));
+fileStamp=(await fh.getFile()).lastModified;setSaved('Saved to '+dir.name+' · '+new Date().toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}))});
+return saving.catch(async e=>{saving=Promise.resolve();
+if(e.message==='changed'){alertBox('The data file was changed by another window or computer. Reloading it now: check your last change and save it again.');await loadData()}
+else alertBox('Could not save to your data folder. Check that the folder still exists and you have access, then try again.');throw e})}
+function setSaved(t){$('#saved').textContent=t}
+function alertBox(t){const b=document.createElement('div');b.className='banner';b.setAttribute('role','alert');b.textContent=t;$('#main').prepend(b);setTimeout(()=>b.remove(),9000)}
+window.addEventListener('focus',async()=>{if(!loaded||!dir)return;try{const f=await readFile(DATA_FILE);if(f&&f.lastModified!==fileStamp&&!document.querySelector('#form'))await loadData()}catch(e){}});
+
+/* ---------- Views ---------- */
+function stats(){
+let now=0,soon=0,bd=0,mon=0,ytd=0;
+for(const c of clients){const o=calc(c);if(o.alert==='now')now++;if(o.alert==='soon')soon++;
+for(const b of[o.nb,o.cnb])if(b&&days(b)<=7)bd++;
+if(o.st&&o.st.getFullYear()===today.getFullYear()&&o.st<=today){ytd+=o.earned;if(o.st.getMonth()===today.getMonth())mon+=o.earned}}
+const v=[[now,'Call now'],[soon,'Calls due in 30 days'],[bd,'Birthdays in 7 days'],[money(mon)||'$0','Earned this month'],[money(ytd)||'$0','Earned year to date']];
+$('#stats').innerHTML=v.map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${s}</span></div>`).join('')}
+
+function listHTML(){
+const ql=q.toLowerCase().trim(),qd=dig(q);
+let rows=clients.map(c=>({c,o:calc(c)})).filter(({c,o})=>(!ql||[c.name,c.coName,c.address,c.lender,c.email,c.appNo].some(x=>String(x||'').toLowerCase().includes(ql))||(qd.length>=3&&[c.phone,c.coPhone].some(p=>dig(p).includes(qd))))&&(filt==='all'||(filt==='call'&&(o.alert==='now'||o.alert==='soon'))||(filt==='bday'&&[o.nb,o.cnb].some(b=>b&&days(b)<=30))));
+const rank={now:0,soon:1,ok:2,'':3,done:4};
+rows.sort((a,b)=>rank[a.o.alert]-rank[b.o.alert]||(a.o.dCall??1e9)-(b.o.dCall??1e9)||String(a.c.name).localeCompare(b.c.name));
+return `<div class="tools"><input id="q" type="search" placeholder="Name or phone, e.g. 416-889-8944" value="${esc(q)}" aria-label="Search clients">
+<div class="chips">${[['all','All'],['call','Calls due'],['bday','Birthdays']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${filt===k}">${l}</button>`).join('')}</div></div>
+<div class="rows" role="listbox" aria-label="Clients">${rows.length?rows.map(({c,o})=>`<button class="row" role="option" data-id="${esc(c.id)}" aria-selected="${c.id===sel}"><span><b>${esc(c.name||'Unnamed')}</b><small>${esc([c.phone&&fp(c.phone),c.lender,o.mat&&'matures '+fd(o.mat)].filter(Boolean).join(' · '))}</small></span>${tag(o.alert,o.dCall)}</button>`).join(''):`<p style="padding:14px;color:var(--mute)">${clients.length?'No clients match.':'No clients yet. Use “Load application”, “+ Add client”, or import a CSV under Settings.'}</p>`}</div>`}
+
+function profHTML(){
+const c=clients.find(x=>x.id===sel);
+if(!c)return `<p style="color:var(--mute)">Pick a client on the left to see their profile.</p>`;
+const o=calc(c),row=(l,v)=>v||v===0?`<dt>${l}</dt><dd>${esc(v)}</dd>`:'';
+const bdTxt=b=>b?fd(b)+(days(b)===0?' — today!':days(b)<=30?' — in '+days(b)+' days':''):'';
+return `<button class="back" id="back">← All clients</button>
+<div class="ph"><h2>${esc(c.name||'Unnamed')}</h2><button id="edit">Edit</button><p>${esc(c.address||'')}</p></div>
+<div class="keys">
+<div><span>Renewal call</span><b>${o.callBy?esc(fd(o.callBy)):'–'}</b><br>${tag(o.alert,o.dCall)}</div>
+<div><span>Current LTV</span><b>${pct(o.cur)}</b></div>
+<div><span>Future LTV</span><b>${pct(o.fut)}</b></div>
+<div><span>Commission</span><b>${c.commission!==''&&c.commission!=null?esc(money(+c.commission)):'Not entered'}</b></div>
+<div><span>Total earned</span><b>${esc(money(o.earned))}</b></div>
+</div>
+<div class="secs">
+<section><h3>Contact</h3><dl>${row('Phone',fp(c.phone))}${row('Email',c.email)}${row('Birthday',bdTxt(o.nb))}${row('Co-applicant',c.coName)}${row('Co-app. phone',fp(c.coPhone))}${row('Co-app. birthday',bdTxt(o.cnb))}${row('Status',c.status)}${row('Last contact',fd(pd(c.lastContact)))}</dl></section>
+<section><h3>Mortgage</h3><dl>${row('Lender',c.lender)}${row('Lender type',c.lenderType)}${row('Position',c.position)}${row('Amount',money(c.amount))}${row('Rate',c.rate?c.rate+'%':'')}${row('Rate type',c.rateType)}${row('Spread to prime',c.spread!==''&&c.spread!=null?(+c.spread<0?'prime − ':'prime + ')+Math.abs(+c.spread).toFixed(2)+'%':'')}${row('Current rate',hasSp(c)?effRate(c).toFixed(2)+'% (prime '+(+prime).toFixed(2)+'%)':'')}${row('Term',c.termYrs?c.termYrs+' yrs':'')}${row('Amortization',c.amort?c.amort+' yrs':'Interest-only / not set')}${row('Start',fd(o.st))}${row('Maturity',fd(o.mat))}${row('Property value',money(c.value))}${row('Prior balance',money(c.prior))}${row('Balance at renewal',money(o.balMat))}${row('Deal type',c.dealType)}${row('Application',c.appNo)}</dl></section>
+<section><h3>Lawyer</h3><dl>${row('Name',c.lawyerName)}${row('Firm',c.lawyerFirm)}${row('Phone',fp(c.lawyerPhone))}${row('Email',c.lawyerEmail)}</dl>
+<h3 style="margin-top:12px">Commission</h3><dl>${row('Commission',money(c.commission))}${row('Extra income',money(c.extra))}${row('Extra source',c.extraSource)}</dl></section>
+<section><h3>Notes</h3><p style="white-space:pre-wrap;margin:8px 0">${esc(c.notes||'—')}</p></section>
+</div>
+<p class="note">LTV estimates assume regular payments, Canadian semi-annual compounding and ${esc(growth)}% yearly home value growth. Check against the lender's statement before quoting.</p>`}
+
+function formHTML(){
+const c=editing==='new'?(prefill||{status:'Active',lastContact:iso(today)}):clients.find(x=>x.id===editing)||{};
+const groups=[...new Set(FIELDS.map(f=>f[0]))];
+return `<form id="form" novalidate><div class="ph"><h2>${editing==='new'?'New client':'Edit '+esc(c.name||'client')}</h2></div>${editing==='new'&&pnote?pnote:''}
+${groups.map(g=>`<fieldset><legend>${g}</legend>${FIELDS.filter(f=>f[0]===g).map(([,k,l,t,x])=>{const v=c[k]??'';
+if(t==='select')return `<label>${l}<select name="${k}"><option value=""></option>${x.map(op=>`<option${op===v?' selected':''}>${esc(op)}</option>`).join('')}</select></label>`;
+if(t==='textarea')return `<label class="wide">${l}<textarea name="${k}" rows="4">${esc(v)}</textarea></label>`;
+return `<label${x==='wide'?' class="wide"':''}>${l}<input name="${k}" type="${t}" ${t==='number'?'step="any" inputmode="decimal"':''} value="${esc(v)}"></label>`}).join('')}</fieldset>`).join('')}
+<p class="err" id="ferr"></p>
+<div class="acts"><button class="pri" type="submit">Save</button><button type="button" id="cancel">Cancel</button>${editing!=='new'?'<button type="button" class="danger" id="del">Delete client</button>':''}</div></form>`}
+
+function clientsView(){$('#main').innerHTML=`<div class="app${sel||editing?' sel':''}"><aside class="list">${listHTML()}</aside><section class="prof">${editing?formHTML():profHTML()}</section></div>`}
+
+function remindersView(){
+const calls=[],bds=[];
+for(const c of clients){const o=calc(c);if(o.callBy&&o.alert!=='done'&&o.dCall<=90)calls.push({c,o});
+for(const[b,n,p]of[[o.nb,c.name,c.phone],[o.cnb,c.coName,c.coPhone]])if(b&&days(b)<=30)bds.push({b,n,p,id:c.id})}
+calls.sort((a,b)=>a.o.dCall-b.o.dCall);bds.sort((a,b)=>a.b-b.b);
+$('#main').innerHTML=`<div class="two">
+<div class="card"><h2>Renewal calls in the next 90 days</h2>${calls.length?`<table><thead><tr><th>Client</th><th>Phone</th><th>Call by</th><th>Status</th></tr></thead><tbody>${calls.map(({c,o})=>`<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.name)}</a></td><td>${esc(fp(c.phone))}</td><td>${esc(fd(o.callBy))}</td><td>${tag(o.alert,o.dCall)||'Upcoming'}</td></tr>`).join('')}</tbody></table>`:'<p>No renewal calls due in the next 90 days.</p>'}</div>
+<div class="card"><h2>Birthdays in the next 30 days</h2>${bds.length?`<table><thead><tr><th>Name</th><th>Phone</th><th>Birthday</th></tr></thead><tbody>${bds.map(x=>`<tr><td><a href="#" data-open="${esc(x.id)}">${esc(x.n)}</a></td><td>${esc(fp(x.p))}</td><td>${esc(fd(x.b))}${days(x.b)===0?' — today!':' — in '+days(x.b)+' days'}</td></tr>`).join('')}</tbody></table>`:'<p>No birthdays in the next 30 days.</p>'}</div></div>`}
+
+function earningsView(){
+const m=Array.from({length:12},()=>({e:0,n:0})),ys={};
+for(const c of clients){const o=calc(c);if(!o.st)continue;const y=o.st.getFullYear();ys[y]=ys[y]||{e:0,n:0};ys[y].e+=o.earned;ys[y].n++;if(y===yr){m[o.st.getMonth()].e+=o.earned;m[o.st.getMonth()].n++}}
+const max=Math.max(1,...m.map(x=>x.e)),names=Array.from({length:12},(_,i)=>new Date(2000,i,1).toLocaleDateString('en-CA',{month:'short'}));
+const tot=m.reduce((s,x)=>s+x.e,0),ytd=yr===today.getFullYear()?m.slice(0,today.getMonth()+1).reduce((s,x)=>s+x.e,0):tot;
+$('#main').innerHTML=`<div class="two"><div class="card"><div class="yr"><button id="py" aria-label="Previous year">‹</button><b>${yr}</b><button id="ny" aria-label="Next year">›</button></div>
+<h2>${esc(money(tot)||'$0')} earned in ${yr}${yr===today.getFullYear()?` · ${esc(money(ytd)||'$0')} year to date`:''}</h2>
+${m.map((x,i)=>`<div class="bar"><span>${names[i]}${x.n?' ('+x.n+')':''}</span><i style="width:${(x.e/max*100).toFixed(1)}%"></i><em>${esc(money(x.e)||'$0')}</em></div>`).join('')}
+<p class="note">Counted in the month the mortgage started. Commission plus extra income.</p></div>
+<div class="card"><h2>By year</h2><table><thead><tr><th>Year</th><th>Deals</th><th>Earned</th></tr></thead><tbody>${Object.keys(ys).sort().reverse().map(y=>`<tr><td>${esc(y)}</td><td>${ys[y].n}</td><td>${esc(money(ys[y].e))}</td></tr>`).join('')||'<tr><td colspan="3">No deals yet.</td></tr>'}</tbody></table></div></div>`}
+
+function settingsView(){
+$('#main').innerHTML=`<div class="two">
+<div class="card"><h2>Data folder</h2><p style="margin:0">Your clients are saved in <b>${esc(DATA_FILE)}</b> inside the folder <b>${esc(dir?.name||'')}</b>. A dated copy goes into its “${BACKUP_DIR}” folder once a day (the last ${KEEP_BACKUPS} are kept).</p>
+<div class="btns"><button id="pickFolder">Change data folder</button></div>
+<p class="note">Choosing a different folder opens (or starts) the data file in that folder. To move your data, copy ${esc(DATA_FILE)} into the new folder first.</p></div>
+<div class="card"><h2>Rates</h2>
+<label>Current prime rate (%) — used for variable-rate clients and added to the notes of loaded applications<input id="prime" type="number" step="0.01" inputmode="decimal" value="${esc(prime)}"></label>
+<label>Home value growth per year, for future LTV (%)<input id="grow" type="number" step="0.1" inputmode="decimal" value="${esc(growth)}"></label></div>
+<div class="card"><h2>Import and export</h2><p style="margin:0">Export saves a CSV (opens in Excel) into the “${EXPORT_DIR}” folder of your data folder. Import adds clients from a CSV exported by Client Desk, including the online version.</p>
+<div class="btns"><button id="exportCsv">Export to CSV</button><button id="importCsv">Import from CSV</button></div><p class="note" id="iomsg"></p></div>
+</div>`}
+
+function render(){
+document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view?'page':'false'));
+if(!loaded)return;stats();
+({clients:clientsView,reminders:remindersView,earnings:earningsView,settings:settingsView})[view]()}
+function showMsg(html){$('#main').innerHTML=`<div class="msg">${html}</div>`}
+
+/* ---------- CSV ---------- */
+const cell=v=>{const s=String(v??'');return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+function toCSV(){const head=FIELDS.map(f=>f[2]).concat(['Renewal call date','Current LTV','Future LTV','Total earned']);
+return '﻿'+[head.map(cell).join(',')].concat(clients.map(c=>{const o=calc(c);return FIELDS.map(f=>c[f[1]]).concat([o.callBy?iso(o.callBy):'',o.cur!=null?(o.cur*100).toFixed(1)+'%':'',o.fut!=null?(o.fut*100).toFixed(1)+'%':'',o.earned]).map(cell).join(',')})).join('\r\n')}
+function parseCSV(t){const rows=[];let r=[],f='',i=0,qt=false;t=t.replace(/^﻿/,'');
+for(;i<t.length;i++){const ch=t[i];if(qt){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else qt=false}else f+=ch}
+else if(ch==='"')qt=true;else if(ch===','){r.push(f);f=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(f);rows.push(r);r=[];f=''}else f+=ch}
+if(f||r.length){r.push(f);rows.push(r)}return rows.filter(x=>x.some(v=>v.trim()))}
+async function importCSV(file){
+const rows=parseCSV(await file.text());if(rows.length<2)throw new Error('empty');
+const head=rows[0].map(h=>h.trim().toLowerCase()),idx={};
+for(const[,k,l]of FIELDS){const i=head.indexOf(l.toLowerCase());if(i>=0)idx[k]=i}
+if(idx.name==null)throw new Error('noname');
+let added=0,skipped=0;
+for(const r of rows.slice(1)){const d={};for(const[,k]of FIELDS){let v=idx[k]!=null?(r[idx[k]]??'').trim():'';d[k]=NUM.has(k)?(v===''?'':+v.replace(/[$,%]/g,'')):v}
+if(!d.name){skipped++;continue}
+if(clients.some(c=>c.name.toLowerCase()===d.name.toLowerCase()&&(c.appNo||'')===(d.appNo||''))){skipped++;continue}
+d.id=newId();clients.push(d);added++}
+await saveData();return{added,skipped}}
+const newId=()=>'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+/* ---------- Velocity application reader (offline pdf.js in lib/) ---------- */
+const loadS=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)});
+async function pdfText(file){
+if(!window.pdfjsLib){await loadS('lib/pdf.min.js');await loadS('lib/pdf.worker.min.js')}
+const lib=window.pdfjsLib;lib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
+const pdf=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,out=[];
+for(let p=1;p<=pdf.numPages;p++){const tc=await(await pdf.getPage(p)).getTextContent(),L={};
+for(const it of tc.items){if(!it.str||!it.str.trim())continue;const y=Math.round(it.transform[5]/2);(L[y]=L[y]||[]).push([it.transform[4],it.str,it.width||0])}
+Object.keys(L).map(Number).sort((a,b)=>b-a).forEach(y=>out.push(L[y].sort((a,b)=>a[0]-b[0]).reduce((s,x,i,a)=>s+(i&&x[0]-(a[i-1][0]+a[i-1][2])>1.5?' ':'')+x[1],'').replace(/\s+/g,' ').trim()))}
+return out.join('\n')}
+function parseApp(t){
+const m=(re,s=t)=>{const r=String(s).match(re);return r?r[1].trim():''};
+const num=s=>s?+String(s).replace(/[$,]/g,''):'';
+const DATE='([A-Za-z]+\\s+\\d{1,2},?\\s+\\d{4})';
+const dt=s=>{if(!s)return'';const d=new Date(s.replace(/,?\s+(\d{4})$/,', $1'));return isNaN(d)?'':iso(d)};
+const PH='(\\(?\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4})';
+const ap=t.split(/Applicant Details:/).slice(1).map(b=>{const blk=b.split(/Subject Property:|Mortgage Request:|Address Details:/)[0];
+return{name:m(/Name:\s*([^\n]+)/,blk).replace(/\s*Home Phone:.*/,'').trim(),dob:dt(m(new RegExp('Date of Birth:\\s*'+DATE),blk)),
+phone:m(new RegExp('Cell Phone:\\s*'+PH),blk)||m(new RegExp('Home Phone:\\s*'+PH),blk)||m(new RegExp('Work Phone:\\s*'+PH),blk),
+email:m(/Email Address:\s*([^\s@]+@[^\s@]+\.[^\s@]+)/,blk)}});
+const sp=t.indexOf('Subject Property:'),mr=t.indexOf('Mortgage Request:'),qd=t.indexOf('Qualifying Details');
+const S=sp>=0?t.slice(sp,mr>sp?mr:undefined):'',M=mr>=0?t.slice(mr,qd>mr?qd:undefined):'';
+const mt=m(/Mortgage Type:\s*(\d)/,M),purpose=m(/Purpose:\s*(.+?)\s+Loan Type/,M)||m(/Purpose:\s*([^\n]+)/,M);
+const lender=m(/Lender:\s*(.+?)\s+Mortgage Amt:/,M)||m(/Lender:\s*([^\n]+)/,M);
+const io=/Interest Only:\s*Yes/i.test(M);
+const dealType=/purchase/i.test(purpose)?'Purchase':/refinanc|equity/i.test(purpose)?'Refinance':/renew/i.test(purpose)?'Renewal':/switch|transfer/i.test(purpose)?'Switch/Transfer':'';
+const a0=ap[0]||{},a1=ap[1]||{};
+return{name:a0.name||'',phone:fp(a0.phone),email:a0.email||'',birthday:a0.dob||'',coName:a1.name||'',coPhone:fp(a1.phone),coBirthday:a1.dob||'',
+status:'Active',lastContact:iso(today),lender,lenderType:/private|\bmic\b|investment/i.test(lender)?'Private (C lender)':'',position:{1:'1st',2:'2nd',3:'3rd'}[mt]||'',
+rateType:(r=>/fix/i.test(r)?'Fixed':r?'Variable':'')(m(/Rate Type:\s*([A-Za-z]+)/,M)),amount:num(m(/Mortgage Amt:\s*\$([\d,]+(?:\.\d+)?)/,M)),rate:num(m(/Net Rate:\s*([\d.]+)%/,M)||m(/Interest Rate:\s*([\d.]+)%/,M)),
+spread:(v=>v&&+v!==0?+v:'')(m(/Variable to Prime:\s*(-?[\d.]+)%/,M)),
+termYrs:num(m(/Term:\s*(\d+(?:\.\d+)?)\s*year/,M)),amort:io?'':num(m(/AM:\s*(\d+(?:\.\d+)?)\s*year/,M)),
+start:dt(m(new RegExp('Closing Date:\\s*'+DATE),M))||dt(m(new RegExp('Interest Adj Date:\\s*'+DATE),M)),maturity:dt(m(new RegExp('Maturity Date:\\s*'+DATE),M)),
+value:num(m(/(?:Appraised Value|Pur\. Price\/Value|Purchase Price|Estimated Value):\s*\$([\d,]+(?:\.\d+)?)/,S)),prior:'',dealType,
+appNo:m(/Application No\.?\s*([A-Z0-9-]+)/),address:m(/Subject Property:[ \t]*\n?\s*([^\n]+)/,S),
+lawyerName:m(/(?:Solicitor|Lawyer)(?: Name)?:\s*([^\n]+)/),lawyerFirm:m(/(?:Law Firm|Firm Name|Firm):\s*([^\n]+)/),lawyerPhone:'',lawyerEmail:'',
+commission:'',extra:'',extraSource:'',notes:m(/Product:\s*([^\n]+)/,M)}}
+
+/* ---------- Events ---------- */
+document.addEventListener('click',async e=>{
+const t=e.target.closest('button,a');if(!t)return;
+try{
+if(t.id==='pickFolder'){await chooseFolder();return}
+if(t.id==='reopen'){await reopenFolder();return}
+if(!loaded)return;
+if(t.dataset.v){view=t.dataset.v;editing=null;render();return}
+if(t.id==='addBtn'){view='clients';editing='new';sel=null;prefill=null;pnote='';render();return}
+if(t.id==='loadBtn'){$('#appFile').click();return}
+if(t.dataset.open){e.preventDefault();view='clients';sel=t.dataset.open;editing=null;render();return}
+if(t.dataset.id){sel=t.dataset.id;editing=null;render();return}
+if(t.dataset.f){filt=t.dataset.f;render();return}
+if(t.id==='back'){sel=null;render();return}
+if(t.id==='edit'){editing=sel;render();return}
+if(t.id==='cancel'){editing=null;prefill=null;pnote='';render();return}
+if(t.id==='py'){yr--;render();return}if(t.id==='ny'){yr++;render();return}
+if(t.id==='exportCsv'){const ed=await dir.getDirectoryHandle(EXPORT_DIR,{create:true}),name='clients-'+iso(new Date())+'.csv';await writeFile(name,toCSV(),ed);$('#iomsg').textContent=`Saved ${clients.length} client${clients.length===1?'':'s'} to ${dir.name}\\${EXPORT_DIR}\\${name}`;return}
+if(t.id==='importCsv'){$('#csvFile').click();return}
+if(t.id==='del'){if(t.dataset.sure){clients=clients.filter(c=>c.id!==editing);await saveData();sel=null;editing=null;render()}else{t.dataset.sure=1;t.textContent='Click again to delete for good'}}
+}catch(x){if(x&&x.name==='AbortError')return;console.error(x)}
+});
+document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const p=e.target.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)}});
+document.addEventListener('change',async e=>{
+const t=e.target;
+if(t.id==='grow'||t.id==='prime'){const v=t.value.trim()===''?'':parseFloat(t.value);if(v===''||!isNaN(v)){if(t.id==='grow')growth=v===''?3:v;else prime=v;try{await saveData()}catch(x){}render()}return}
+if(t.form&&t.form.id==='form'&&(t.name==='start'||t.name==='termYrs')){const f=t.form,s=pd(f.start.value),n=+f.termYrs.value;if(s&&n&&!f.maturity.value)f.maturity.value=iso(addM(s,Math.round(n*12)));return}
+if(t.id==='csvFile'){const file=t.files[0];t.value='';if(!file)return;try{const r=await importCSV(file);render();$('#iomsg').textContent=`Imported ${r.added} client${r.added===1?'':'s'}${r.skipped?`, skipped ${r.skipped} (blank or already in your list)`:''}.`}catch(x){const m=$('#iomsg');if(m)m.textContent=x.message==='noname'?'That CSV has no “Client name” column. Use a file exported by Client Desk.':'Could not import that file.'}return}
+if(t.id==='appFile'){const file=t.files[0];t.value='';if(!file)return;
+view='clients';sel=null;editing=null;render();
+const box=document.querySelector('.prof');if(box)box.innerHTML='<p>Reading the application…</p>';
+try{const txt=await pdfText(file);if(!/Mortgage Request|Applicant Details/.test(txt))throw new Error('notvel');
+const d=parseApp(txt),miss=[];
+if(prime!==''){const p=+prime,diff=d.rate!==''?Math.round((d.rate-p)*100)/100:null;d.notes=[d.notes,`Prime when loaded (${fd(today)}): ${p.toFixed(2)}%`+(diff!==null?` — rate ${d.rate}% = prime ${diff<0?'−':'+'} ${Math.abs(diff).toFixed(2)}%`:'')].filter(Boolean).join('\n')}else miss.push('Current prime rate (set it under Settings)');
+if(!d.lenderType)miss.push('Lender type (A, B or private)');if(!d.position)miss.push('Position');if(!d.rateType)miss.push('Rate type (fixed or variable)');if(d.rateType==='Variable'&&d.spread==='')miss.push('Spread to prime');miss.push('Commission and extra income');if(!d.lawyerName)miss.push('Lawyer details');if(!d.email)miss.push('Email');if(!d.maturity)miss.push('Maturity date');if(!d.value)miss.push('Property value');
+const dup=clients.find(c=>(d.appNo&&c.appNo===d.appNo)||(d.name&&String(c.name).toLowerCase()===d.name.toLowerCase()));
+prefill=d;editing='new';
+pnote=`<div class="banner"><b>Filled from application ${esc(d.appNo||file.name)}.</b> Check the details, then Save.${dup?`<br><b style="color:var(--brick)">Heads up: ${esc(dup.name)} is already in your clients.</b> Saving adds a second entry.`:''}<ul>${miss.map(x=>'<li>Fill in: '+esc(x)+'</li>').join('')}</ul></div>`;
+render()}catch(x){if(box)box.innerHTML=`<div class="banner"><b>Couldn't read that file.</b> ${x&&x.message==='notvel'?'It doesn\'t look like a Velocity mortgage application.':'Make sure it is a Velocity application PDF (not a scan) and try again.'} You can still use + Add client.</div>`}}
+});
+document.addEventListener('submit',async e=>{
+if(e.target.id!=='form')return;e.preventDefault();const f=e.target,d={};
+for(const[,k]of FIELDS){let v=f[k].value.trim();d[k]=NUM.has(k)?(v===''?'':+v):v}
+for(const k of['phone','coPhone','lawyerPhone'])d[k]=fp(d[k]);
+if(!d.name){$('#ferr').textContent='Enter a client name.';f.name.focus();return}
+const id=editing==='new'?newId():editing;d.id=id;
+const before=clients;clients=editing==='new'?[...clients,d]:clients.map(c=>c.id===id?d:c);
+try{await saveData();sel=id;editing=null;prefill=null;pnote='';render()}catch(x){clients=before;const er=$('#ferr');if(er)er.textContent='Not saved. See the message above.'}
+});
+
+/* ---------- Start ---------- */
+(async()=>{
+render();
+if(!window.showDirectoryPicker){showMsg('<h2>Open Client Desk in Microsoft Edge or Google Chrome</h2><p>This browser can\'t save to a folder on your computer. Use the “Client Desk” shortcut, which opens it in Edge.</p>');return}
+const saved=await idbGet('dir');
+if(saved){dir=saved;try{if(await dir.queryPermission({mode:'readwrite'})==='granted'){await loadData();return}}catch(e){}
+showMsg(`<h2>Welcome back</h2><p>Click below to open your client data in the folder “${esc(dir.name)}”. Windows asks for permission each time Client Desk starts.</p><div class="btns"><button class="pri" id="reopen">Open my data</button><button id="pickFolder">Use a different folder</button></div>`);return}
+showMsg(`<h2>Choose where to keep your client data</h2><p>Pick a folder on your computer, for example <b>Documents\\Client Desk Data</b>, or a folder on an encrypted or backed-up drive. Client Desk saves everything in a file called ${esc(DATA_FILE)} there, plus a daily backup copy. Nothing is sent over the internet.</p><p>If you already have a data folder, pick that same folder to open it.</p><div class="btns"><button class="pri" id="pickFolder">Choose folder</button></div>`);
+})();
+}
+</script>
+</body>
+</html>
