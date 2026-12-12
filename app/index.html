@@ -111,7 +111,7 @@ const DATA_FILE='ClientDesk-data.json',BACKUP_DIR='backups',EXPORT_DIR='exports'
 /* ---------- Fields ---------- */
 const FIELDS=[
 ['Client','name','Client name','text'],['Client','phone','Phone (416-889-8944)','tel'],['Client','email','Email','email'],['Client','birthday','Birthday','date'],
-['Client','coName','Co-applicant','text'],['Client','coPhone','Co-applicant phone','tel'],['Client','coBirthday','Co-applicant birthday','date'],
+['Client','coName','Co-applicant','text'],['Client','coPhone','Co-applicant phone','tel'],['Client','coEmail','Co-applicant email','email'],['Client','coBirthday','Co-applicant birthday','date'],
 ['Client','status','Status','select',['Active','Contacted','Renewed','Lost']],['Client','lastContact','Last contact','date'],
 ['Mortgage','lender','Lender','text'],['Mortgage','lenderType','Lender type','select',['A lender','B lender','Private (C lender)']],['Mortgage','position','Position','select',['1st','2nd','3rd']],
 ['Mortgage','amount','Mortgage amount ($)','number'],['Mortgage','rate','Rate (%)','number'],['Mortgage','rateType','Rate type','select',['Fixed','Variable']],['Mortgage','spread','Spread to prime (%, e.g. 0.09 or -0.5)','number'],['Mortgage','termYrs','Term (yrs)','number'],['Mortgage','amort','Amortization (yrs, blank = interest-only)','number'],
@@ -210,7 +210,7 @@ $('#stats').innerHTML=v.map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${
 
 function listHTML(){
 const ql=q.toLowerCase().trim(),qd=dig(q);
-let rows=clients.map(c=>({c,o:calc(c)})).filter(({c,o})=>(!ql||[c.name,c.coName,c.address,c.lender,c.email,c.appNo].some(x=>String(x||'').toLowerCase().includes(ql))||(qd.length>=3&&[c.phone,c.coPhone].some(p=>dig(p).includes(qd))))&&(filt==='all'||(filt==='call'&&(o.alert==='now'||o.alert==='soon'))||(filt==='bday'&&[o.nb,o.cnb].some(b=>b&&days(b)<=30))));
+let rows=clients.map(c=>({c,o:calc(c)})).filter(({c,o})=>(!ql||[c.name,c.coName,c.address,c.lender,c.email,c.coEmail,c.appNo].some(x=>String(x||'').toLowerCase().includes(ql))||(qd.length>=3&&[c.phone,c.coPhone].some(p=>dig(p).includes(qd))))&&(filt==='all'||(filt==='call'&&(o.alert==='now'||o.alert==='soon'))||(filt==='bday'&&[o.nb,o.cnb].some(b=>b&&days(b)<=30))));
 const rank={now:0,soon:1,ok:2,'':3,done:4};
 rows.sort((a,b)=>rank[a.o.alert]-rank[b.o.alert]||(a.o.dCall??1e9)-(b.o.dCall??1e9)||String(a.c.name).localeCompare(b.c.name));
 return `<div class="tools"><input id="q" type="search" placeholder="Name or phone, e.g. 416-889-8944" value="${esc(q)}" aria-label="Search clients">
@@ -232,7 +232,7 @@ return `<button class="back" id="back">← All clients</button>
 <div><span>Total earned</span><b>${esc(money(o.earned))}</b></div>
 </div>
 <div class="secs">
-<section><h3>Contact</h3><dl>${row('Phone',fp(c.phone))}${row('Email',c.email)}${row('Birthday',bdTxt(o.nb))}${row('Co-applicant',c.coName)}${row('Co-app. phone',fp(c.coPhone))}${row('Co-app. birthday',bdTxt(o.cnb))}${row('Status',c.status)}${row('Last contact',fd(pd(c.lastContact)))}</dl></section>
+<section><h3>Contact</h3><dl>${row('Phone',fp(c.phone))}${row('Email',c.email)}${row('Birthday',bdTxt(o.nb))}${row('Co-applicant',c.coName)}${row('Co-app. phone',fp(c.coPhone))}${row('Co-app. email',c.coEmail)}${row('Co-app. birthday',bdTxt(o.cnb))}${row('Status',c.status)}${row('Last contact',fd(pd(c.lastContact)))}</dl></section>
 <section><h3>Mortgage</h3><dl>${row('Lender',c.lender)}${row('Lender type',c.lenderType)}${row('Position',c.position)}${row('Amount',money(c.amount))}${row('Rate',c.rate?c.rate+'%':'')}${row('Rate type',c.rateType)}${row('Spread to prime',c.spread!==''&&c.spread!=null?(+c.spread<0?'prime − ':'prime + ')+Math.abs(+c.spread).toFixed(2)+'%':'')}${row('Current rate',hasSp(c)?effRate(c).toFixed(2)+'% (prime '+(+prime).toFixed(2)+'%)':'')}${row('Term',c.termYrs?c.termYrs+' yrs':'')}${row('Amortization',c.amort?c.amort+' yrs':'Interest-only / not set')}${row('Start',fd(o.st))}${row('Maturity',fd(o.mat))}${row('Property value',money(c.value))}${row('Balance at renewal',money(o.balMat))}${row('Deal type',c.dealType)}${row('Application',c.appNo)}</dl></section>
 ${c.position&&c.position!=='1st'||c.firstLender||c.prior?`<section><h3>1st mortgage (ahead)</h3><dl>${row('Lender',c.firstLender)}${row('Balance',money(c.prior))}${row('Rate',c.firstRate?c.firstRate+'%':'')}${row('Rate type',c.firstRateType)}${row('Monthly payment',money(c.firstPayment))}${row('Maturity',fd(o.fmat))}${row('Renewal call',o.fCallBy?fd(o.fCallBy)+(o.fdCall<=0?' — call now':o.fdCall<=90?' — in '+o.fdCall+' days':''):'')}${row('Combined balance',c.amount&&c.prior?money(+c.amount + +c.prior):'')}</dl>${!c.prior?'<p class="note">Add the 1st mortgage balance to get the combined LTV.</p>':''}</section>`:''}
 <section><h3>Lawyer</h3><dl>${row('Name',c.lawyerName)}${row('Firm',c.lawyerFirm)}${row('Phone',fp(c.lawyerPhone))}${row('Email',c.lawyerEmail)}</dl>
@@ -350,7 +350,7 @@ if(!inSubj&&!(ad&&subj&&norm(ad[1])===norm(subj)))continue;
 const e={type:m(/Mortgage Type:\s*(\d)/,seg),bal:num(m(/Balance:\s*\$([\d,]+(?:\.\d+)?)/,seg)),pay:num(m(/Mthly Pmt:\s*\$([\d,]+(?:\.\d+)?)/,seg)),
 lender:m(/Lender:\s*(.+?)\s+Rate:/,seg)||m(/Lender:\s*([^\n]+)/,seg),rate:num(m(/Rate:\s*([\d.]+)%/,seg)),rt:m(/Rate Type:\s*([A-Za-z]+)/,seg),mat:dt(m(new RegExp('Maturity Date:\\s*'+DATE),seg))};
 if(!ex||e.type==='1')ex=e;if(e.type==='1')break}
-return{name:a0.name||'',phone:fp(a0.phone),email:a0.email||'',birthday:a0.dob||'',coName:a1.name||'',coPhone:fp(a1.phone),coBirthday:a1.dob||'',
+return{name:a0.name||'',phone:fp(a0.phone),email:a0.email||'',birthday:a0.dob||'',coName:a1.name||'',coPhone:fp(a1.phone),coEmail:a1.email||'',coBirthday:a1.dob||'',
 status:'Active',lastContact:iso(today),lender,lenderType:/private|\bmic\b|investment/i.test(lender)?'Private (C lender)':'',position:{1:'1st',2:'2nd',3:'3rd'}[mt]||'',
 rateType:(r=>/fix/i.test(r)?'Fixed':r?'Variable':'')(m(/Rate Type:\s*([A-Za-z]+)/,M)),amount:num(m(/Mortgage Amt:\s*\$([\d,]+(?:\.\d+)?)/,M)),rate:num(m(/Net Rate:\s*([\d.]+)%/,M)||m(/Interest Rate:\s*([\d.]+)%/,M)),
 spread:(v=>v&&+v!==0?+v:'')(m(/Variable to Prime:\s*(-?[\d.]+)%/,M)),
