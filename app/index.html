@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Client Desk</title>
 <link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#141210">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="config.js"></script>
 <!-- Client Desk: mortgage client CRM. Runs offline in Microsoft Edge or Google Chrome.
      Client data is NOT stored here: it lives in ClientDesk-data.json inside the folder you choose. -->
 <style>
@@ -94,6 +98,17 @@ th{font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(
 .banner ul{margin:6px 0 0;padding-left:20px}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .saved{font-size:13px;opacity:.85;color:var(--bg)}
+a{color:inherit}dd a{color:var(--brick);font-weight:600;text-decoration:none}
+@media(max-width:600px){
+.wrap{padding:0 10px}.top .wrap{gap:6px;padding-block:8px}.top h1{font-size:21px}
+.top nav{order:5;width:100%;overflow-x:auto;flex-wrap:nowrap}.top nav button{min-height:34px;padding:0 10px;font-size:14px;flex:none}
+.top #loadBtn,.top #addBtn,.top #lockBtn{min-height:34px;padding:0 10px;font-size:14px}#saved{display:none}
+.stats .wrap{grid-template-columns:repeat(3,minmax(0,1fr));padding:0}.stat{padding:0 8px;height:40px;gap:5px;white-space:normal}.stat span{font-size:11px;line-height:1.15}
+main{padding-block:12px 40px}.prof{padding:14px}.app{gap:12px}
+.ptabs{overflow-x:auto}.ptabs button{flex:none;padding:0 12px;min-height:38px}
+.keys{grid-template-columns:repeat(3,minmax(0,1fr))}dl{grid-template-columns:minmax(0,8em) minmax(0,1fr)}
+.secs{grid-template-columns:1fr}.two{grid-template-columns:1fr}.card{padding:14px}.msg{padding:16px}
+.rows{max-height:none}input,select,textarea{font-size:16px}}
 </style>
 </head>
 <body>
@@ -102,7 +117,7 @@ th{font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(
 <nav id="nav"><button data-v="clients" aria-current="page">Clients</button><button data-v="reminders">Reminders</button><button data-v="earnings">Earnings</button><button data-v="settings">Settings</button></nav>
 <span class="saved" id="saved"></span><button id="lockBtn" class="outline" hidden>Lock</button>
 <button id="loadBtn" class="outline">Load application</button><input type="file" id="appFile" accept="application/pdf,.pdf" hidden>
-<input type="file" id="csvFile" accept=".csv,text/csv" hidden>
+<input type="file" id="csvFile" accept=".csv,text/csv" hidden><input type="file" id="jsonFile" accept=".json,application/json" hidden>
 <button class="pri" id="addBtn">+ Add client</button>
 </div></header>
 <section class="stats"><div class="wrap" id="stats"></div></section>
@@ -132,8 +147,8 @@ const dig=s=>String(s??'').replace(/\D/g,'');
 const fp=s=>{const d=dig(s).replace(/^1(?=\d{10}$)/,'');return d.length===10?d.slice(0,3)+'-'+d.slice(3,6)+'-'+d.slice(6):String(s??'')};
 
 /* ---------- State ---------- */
-let dir=null,clients=[],growth=3,prime='',loaded=false,backedUpToday=false,fileStamp=0,saving=Promise.resolve();
-let ptab='contact';
+let clients=[],growth=3,prime='',loaded=false,backedUpToday=false,fileStamp=0,saving=Promise.resolve();
+let ptab='contact',confirmReplace=null;
 let pw=null,unlocked=true,lockTimer=null;
 const LOCK_MIN=15,PBKDF2_ITER=310000;
 const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u))),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -175,48 +190,87 @@ o.earned=(+c.commission||0)+(+c.extra||0);return o}
 const AL={now:['Call now','t-now'],soon:['Call soon','t-soon'],called:['Called','t-ok'],ok:['OK','t-ok'],done:['Done','t-done']};
 const tag=(a,d)=>a?`<span class="tag ${AL[a][1]}">${AL[a][0]}${a==='soon'||a==='now'?' · '+(d<=0?Math.abs(d)+'d late':d+'d'):''}</span>`:'';
 
-/* ---------- Folder storage (File System Access API) ---------- */
+/* ---------- Storage: Google Drive (phone + computer) or a folder on this computer ---------- */
+const CFG=window.CLIENTDESK_CONFIG||{};
 const idb=(mode,fn)=>new Promise((res,rej)=>{const r=indexedDB.open('clientdesk',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>rej(r.error);
 r.onsuccess=()=>{const tx=r.result.transaction('kv',mode),st=tx.objectStore('kv'),q=fn(st);tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)}});
 const idbGet=k=>idb('readonly',s=>s.get(k)).catch(()=>null);
 const idbSet=(k,v)=>idb('readwrite',s=>s.put(v,k)).catch(()=>null);
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+const canFolder=!!window.showDirectoryPicker,canDrive=!!CFG.googleClientId&&location.protocol==='https:';
+let store=null;
 
-async function chooseFolder(){
-const h=await window.showDirectoryPicker({id:'clientdesk',mode:'readwrite',startIn:'documents'});
-dir=h;await idbSet('dir',h);backedUpToday=false;await loadData()}
-async function reopenFolder(){
-if(await dir.requestPermission({mode:'readwrite'})==='granted')await loadData()}
-
-async function readFile(name,from=dir){try{const fh=await from.getFileHandle(name);return await fh.getFile()}catch(e){if(e.name==='NotFoundError')return null;throw e}}
-async function writeFile(name,text,to=dir){const fh=await to.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(text);await w.close();return fh}
-
-async function loadData(){
-const f=await readFile(DATA_FILE);let d={version:1,settings:{growth:3,prime:''},clients:[]};
-if(f){const txt=await f.text();if(txt.trim()){try{d=JSON.parse(txt)}catch(e){showMsg(`<h2>Your data file could not be read</h2><p>${esc(DATA_FILE)} in the folder “${esc(dir.name)}” is damaged. Nothing was changed. Restore the newest file from its “${BACKUP_DIR}” folder (rename it to ${esc(DATA_FILE)}), then reopen Client Desk.</p><div class="btns"><button id="pickFolder">Choose another folder</button></div>`);return}}fileStamp=f.lastModified}
-clients=Array.isArray(d.clients)?d.clients:[];growth=typeof d.settings?.growth==='number'?d.settings.growth:3;prime=typeof d.settings?.prime==='number'?d.settings.prime:'';pw=d.settings?.pw&&d.settings.pw.hash?d.settings.pw:null;unlocked=!pw;
-loaded=true;if(!f)await saveData();render();setSaved('Data folder: '+dir.name)}
-
-async function backup(){
-if(backedUpToday)return;const f=await readFile(DATA_FILE);if(!f)return;
-const bd=await dir.getDirectoryHandle(BACKUP_DIR,{create:true}),name='ClientDesk-'+iso(new Date())+'.json';
-if(!await readFile(name,bd))await writeFile(name,await f.text(),bd);
+/* Folder store */
+async function readFile(name,from){try{const fh=await from.getFileHandle(name);return await fh.getFile()}catch(e){if(e.name==='NotFoundError')return null;throw e}}
+async function writeFile(name,text,to){const fh=await to.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(text);await w.close();return fh}
+function folderStore(dir){return{kind:'folder',label:'folder “'+dir.name+'”',dir,
+async load(){const f=await readFile(DATA_FILE,dir);return f?{text:await f.text(),stamp:f.lastModified}:null},
+async stampNow(){const f=await readFile(DATA_FILE,dir);return f?f.lastModified:null},
+async save(text){const fh=await writeFile(DATA_FILE,text,dir);return(await fh.getFile()).lastModified},
+async backup(text){const bd=await dir.getDirectoryHandle(BACKUP_DIR,{create:true}),name='ClientDesk-'+iso(new Date())+'.json';
+if(!await readFile(name,bd))await writeFile(name,text,bd);
 const names=[];for await(const [n,h] of bd.entries())if(h.kind==='file'&&/^ClientDesk-\d{4}-\d{2}-\d{2}\.json$/.test(n))names.push(n);
-names.sort().reverse().slice(KEEP_BACKUPS).forEach(n=>bd.removeEntry(n).catch(()=>{}));
-backedUpToday=true}
+names.sort().reverse().slice(KEEP_BACKUPS).forEach(n=>bd.removeEntry(n).catch(()=>{}))},
+async exportCSV(name,text){const ed=await dir.getDirectoryHandle(EXPORT_DIR,{create:true});await writeFile(name,text,ed);return dir.name+'\\'+EXPORT_DIR+'\\'+name}}}
+async function chooseFolder(){const h=await window.showDirectoryPicker({id:'clientdesk',mode:'readwrite',startIn:'documents'});await idbSet('dir',h);lsSet('cd-mode','folder');store=folderStore(h);backedUpToday=false;await loadData()}
+async function reopenFolder(){const h=await idbGet('dir');if(h&&await h.requestPermission({mode:'readwrite'})==='granted'){store=folderStore(h);await loadData()}}
 
+/* Google Drive store (scope drive.file: the app only sees files it created) */
+let gTok=null,gExp=0,gClient=null,gEmail=lsGet('cd-email')||'';
+const DRIVE='https://www.googleapis.com/drive/v3',UPLOAD='https://www.googleapis.com/upload/drive/v3';
+function gisReady(){return window.google?.accounts?.oauth2?Promise.resolve():loadS('https://accounts.google.com/gsi/client').then(()=>new Promise(r=>{const w=()=>window.google?.accounts?.oauth2?r():setTimeout(w,50);w()}))}
+async function driveSignIn(){await gisReady();return new Promise((res,rej)=>{
+gClient=gClient||google.accounts.oauth2.initTokenClient({client_id:CFG.googleClientId,scope:'https://www.googleapis.com/auth/drive.file email',callback:()=>{}});
+gClient.callback=r=>{if(r.error)return rej(new Error(r.error));gTok=r.access_token;gExp=Date.now()+((+r.expires_in||3600)-120)*1000;res()};
+gClient.error_callback=e=>rej(new Error(e&&e.type||'popup'));
+gClient.requestAccessToken({prompt:gEmail?'':'select_account',login_hint:gEmail||undefined})})}
+async function gf(url,opt={}){if(!gTok||Date.now()>gExp)throw new Error('auth');
+const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+gTok}});
+if(r.status===401){gTok=null;throw new Error('auth')}if(!r.ok)throw new Error('drive '+r.status);return r}
+const gq=async q=>(await (await gf(DRIVE+'/files?spaces=drive&pageSize=200&orderBy=name desc&fields=files(id,name,version)&q='+encodeURIComponent(q))).json()).files||[];
+async function gFolder(tag,name,parent){const f=(await gq(`mimeType='application/vnd.google-apps.folder' and trashed=false and appProperties has { key='clientdesk' and value='${tag}' }`))[0];if(f)return f.id;
+return(await (await gf(DRIVE+'/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,mimeType:'application/vnd.google-apps.folder',parents:parent?[parent]:undefined,appProperties:{clientdesk:tag}})})).json()).id}
+async function gCreate(name,parent,tag,text,mime='application/json'){const bnd='cd'+Math.random().toString(36).slice(2);
+const body=`--${bnd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name,parents:[parent],mimeType:mime,appProperties:tag?{clientdesk:tag}:undefined})}\r\n--${bnd}\r\nContent-Type: ${mime}\r\n\r\n${text}\r\n--${bnd}--`;
+return(await gf(UPLOAD+'/files?uploadType=multipart&fields=id,version',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+bnd},body})).json()}
+function driveStore(){let root=null,fileId=null;const ensure=async()=>{if(!root)root=await gFolder('root','Client Desk');if(!fileId){const f=(await gq(`name='${DATA_FILE}' and trashed=false and appProperties has { key='clientdesk' and value='data' }`))[0];fileId=f?f.id:null}};
+return{kind:'drive',get label(){return 'Google Drive'+(gEmail?' ('+gEmail+')':'')+' › Client Desk'},
+async load(){await ensure();if(!fileId)return null;const m=await (await gf(DRIVE+'/files/'+fileId+'?fields=version')).json();return{text:await (await gf(DRIVE+'/files/'+fileId+'?alt=media')).text(),stamp:m.version}},
+async stampNow(){await ensure();if(!fileId)return null;return(await (await gf(DRIVE+'/files/'+fileId+'?fields=version')).json()).version},
+async save(text){await ensure();if(!fileId){const r=await gCreate(DATA_FILE,root,'data',text);fileId=r.id;return r.version}
+return(await (await gf(UPLOAD+'/files/'+fileId+'?uploadType=media&fields=version',{method:'PATCH',headers:{'Content-Type':'application/json'},body:text})).json()).version},
+async backup(text){await ensure();const bd=await gFolder('backups','backups',root),name='ClientDesk-'+iso(new Date())+'.json';
+const list=(await gq(`'${bd}' in parents and trashed=false`)).filter(f=>/^ClientDesk-\d{4}-\d{2}-\d{2}\.json$/.test(f.name));
+if(!list.some(f=>f.name===name))await gCreate(name,bd,null,text);
+for(const f of list.filter(f=>f.name!==name).slice(KEEP_BACKUPS-1))gf(DRIVE+'/files/'+f.id,{method:'DELETE'}).catch(()=>{})},
+async exportCSV(name,text){download(name,text,'text/csv');return 'your Downloads'}}}
+async function useDrive(){await driveSignIn();
+try{const u=await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+gTok}})).json();if(u.email){gEmail=u.email;lsSet('cd-email',u.email)}}catch(e){}
+lsSet('cd-mode','drive');store=driveStore();backedUpToday=false;await loadData()}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+
+/* Shared load / save */
+const dataText=()=>JSON.stringify({version:1,app:'Client Desk',savedAt:new Date().toISOString(),settings:{growth,prime,pw},clients},null,1);
+function applyData(d){clients=Array.isArray(d.clients)?d.clients:[];growth=typeof d.settings?.growth==='number'?d.settings.growth:3;prime=typeof d.settings?.prime==='number'?d.settings.prime:'';pw=d.settings?.pw&&d.settings.pw.hash?d.settings.pw:null;unlocked=!pw}
+async function loadData(){
+const f=await store.load();let d={version:1,settings:{growth:3,prime:''},clients:[]};
+if(f&&f.text.trim()){try{d=JSON.parse(f.text)}catch(e){showMsg(`<h2>Your data file could not be read</h2><p>${esc(DATA_FILE)} in ${esc(store.label)} is damaged. Nothing was changed. Restore the newest file from its “${BACKUP_DIR}” folder (rename it to ${esc(DATA_FILE)}), then reopen Client Desk.</p>`);return}}
+fileStamp=f?f.stamp:0;applyData(d);loaded=true;if(!f)await saveData();render();setSaved(store.kind==='drive'?'Google Drive':'Folder: '+store.dir.name)}
 function saveData(){
 saving=saving.then(async()=>{
-const cur=await readFile(DATA_FILE);
-if(cur&&fileStamp&&cur.lastModified!==fileStamp){throw new Error('changed')}
-await backup();
-const fh=await writeFile(DATA_FILE,JSON.stringify({version:1,app:'Client Desk',savedAt:new Date().toISOString(),settings:{growth,prime,pw},clients},null,1));
-fileStamp=(await fh.getFile()).lastModified;setSaved('Saved to '+dir.name+' · '+new Date().toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}))});
+const cur=await store.stampNow();
+if(cur!=null&&fileStamp&&cur!==fileStamp)throw new Error('changed');
+if(!backedUpToday&&cur!=null){const old=await store.load();if(old&&old.text.trim())await store.backup(old.text);backedUpToday=true}
+fileStamp=await store.save(dataText());setSaved('Saved · '+new Date().toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}))});
 return saving.catch(async e=>{saving=Promise.resolve();
-if(e.message==='changed'){alertBox('The data file was changed by another window or computer. Reloading it now: check your last change and save it again.');await loadData()}
-else alertBox('Could not save to your data folder. Check that the folder still exists and you have access, then try again.');throw e})}
+if(e.message==='auth'){alertBox('Google sign-in expired. Your last change was NOT saved: tap “Reconnect Google Drive” below, then save it again.');showReconnect()}
+else if(e.message==='changed'){await loadData();alertBox('Your data was changed on another device, so the latest copy was reloaded and your last change was NOT saved. Check it and save it again.')}
+else alertBox('Could not save your data. Check your connection, then try again.');throw e})}
+function showReconnect(){if(document.querySelector('#reconnect'))return;const b=document.createElement('div');b.className='banner';b.innerHTML='<b>Google Drive disconnected.</b> <button id="reconnect" class="pri" style="margin-left:8px">Reconnect Google Drive</button>';$('#main').prepend(b)}
 function setSaved(t){$('#saved').textContent=t}
-function alertBox(t){const b=document.createElement('div');b.className='banner';b.setAttribute('role','alert');b.textContent=t;$('#main').prepend(b);setTimeout(()=>b.remove(),9000)}
-window.addEventListener('focus',async()=>{if(!loaded||!dir)return;try{const f=await readFile(DATA_FILE);if(f&&f.lastModified!==fileStamp&&!document.querySelector('#form'))await loadData()}catch(e){}});
+function alertBox(t){const b=document.createElement('div');b.className='banner';b.setAttribute('role','alert');b.textContent=t;$('#main').prepend(b);setTimeout(()=>b.remove(),12000)}
+async function refreshIfChanged(){if(!loaded||!store||document.querySelector('#form'))return;try{const st=await store.stampNow();if(st!=null&&st!==fileStamp)await loadData()}catch(e){if(e.message==='auth')showReconnect()}}
+window.addEventListener('focus',refreshIfChanged);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshIfChanged()});
 
 /* ---------- Views ---------- */
 function stats(){
@@ -239,7 +293,7 @@ return `<div class="tools"><input id="q" type="search" placeholder="Name or phon
 function profHTML(){
 const c=clients.find(x=>x.id===sel);
 if(!c)return `<p style="color:var(--mute)">Pick a client on the left to see their profile.</p>`;
-const o=calc(c),row=(l,v)=>v||v===0?`<dt>${l}</dt><dd>${esc(v)}</dd>`:'';
+const o=calc(c),row=(l,v)=>v||v===0?`<dt>${l}</dt><dd>${esc(v)}</dd>`:'',rowTel=(l,v)=>v?`<dt>${l}</dt><dd><a href="tel:${dig(v)}">${esc(fp(v))}</a></dd>`:'',rowMail=(l,v)=>v&&/^[^\s@<>"']+@[^\s@<>"']+$/.test(v)?`<dt>${l}</dt><dd><a href="mailto:${esc(v)}">${esc(v)}</a></dd>`:row(l,v);
 const bdTxt=b=>b?fd(b)+(days(b)===0?' — today!':days(b)<=30?' — in '+days(b)+' days':''):'';
 return `<button class="back" id="back">← All clients</button>
 <div class="ph"><h2>${esc(c.name||'Unnamed')}</h2>${c.address?`<p>${esc(c.address)}</p>`:''}<button id="edit">Edit</button></div>
@@ -250,12 +304,12 @@ return `<button class="back" id="back">← All clients</button>
 </div>
 <div class="ptabs" role="tablist">${[["contact","Contact"],["mortgage","Mortgage"],["commission","Commission"],["lawyer","Lawyer & notes"]].map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${ptab===k}">${l}</button>`).join("")}</div>
 <div class="secs">
-${ptab==="contact"?`<section><h3>Contact</h3><dl>${row('Phone',fp(c.phone))}${row('Email',c.email)}${row('Birthday',bdTxt(o.nb))}${row('Co-applicant',c.coName)}${row('Co-app. phone',fp(c.coPhone))}${row('Co-app. email',c.coEmail)}${row('Co-app. birthday',bdTxt(o.cnb))}${row('Status',c.status)}${row('Last contact',fd(pd(c.lastContact)))}</dl></section>`:""}
+${ptab==="contact"?`<section><h3>Contact</h3><dl>${rowTel('Phone',c.phone)}${rowMail('Email',c.email)}${row('Birthday',bdTxt(o.nb))}${row('Co-applicant',c.coName)}${rowTel('Co-app. phone',c.coPhone)}${rowMail('Co-app. email',c.coEmail)}${row('Co-app. birthday',bdTxt(o.cnb))}${row('Status',c.status)}${row('Last contact',fd(pd(c.lastContact)))}</dl></section>`:""}
 ${ptab==="mortgage"?`<section><h3>Mortgage</h3><dl>${row('Lender',c.lender)}${row('Lender type',c.lenderType)}${row('Position',c.position)}${row('Amount',money(c.amount))}${row('Rate',c.rate?c.rate+'%':'')}${row('Rate type',c.rateType)}${row('Spread to prime',c.spread!==''&&c.spread!=null?(+c.spread<0?'prime − ':'prime + ')+Math.abs(+c.spread).toFixed(2)+'%':'')}${row('Current rate',hasSp(c)?effRate(c).toFixed(2)+'% (prime '+(+prime).toFixed(2)+'%)':'')}${row('Deal type',c.dealType)}</dl></section>
 <section><h3>Term and property</h3><dl>${row('Term',c.termYrs?c.termYrs+' yrs':'')}${row('Amortization',c.amort?c.amort+' yrs':'Interest-only / not set')}${row('Start',fd(o.st))}${row('Maturity',fd(o.mat))}${row('Property value',money(c.value))}${row('Balance at renewal',money(o.balMat))}${row('Application',c.appNo)}</dl></section>
 ${c.position&&c.position!=='1st'||c.firstLender||c.prior?`<section><h3>1st mortgage (ahead)</h3><dl>${row('Lender',c.firstLender)}${row('Balance',money(c.prior))}${row('Rate',c.firstRate?c.firstRate+'%':'')}${row('Rate type',c.firstRateType)}${row('Monthly payment',money(c.firstPayment))}${row('Maturity',fd(o.fmat))}${row('Renewal call',o.fCallBy?fd(o.fCallBy)+(o.fdCall<=0?' — call now':o.fdCall<=90?' — in '+o.fdCall+' days':''):'')}${row('Combined balance',c.amount&&c.prior?money(+c.amount + +c.prior):'')}</dl>${!c.prior?'<p class="note">Add the 1st mortgage balance to get the combined LTV.</p>':''}</section>`:''}`:""}
 ${ptab==="commission"&&locked()?`<section style="grid-column:1/-1">${lockHTML('Commission')}</section>`:''}${ptab==="commission"&&!locked()?`<section><h3>Commission</h3><dl>${row('Commission',money(c.commission))}${row('Extra income',money(c.extra))}${row('Extra source',c.extraSource)}<dt><b>Total</b></dt><dd><b>${esc(money(o.earned)||'$0')}</b></dd></dl></section>`:""}
-${ptab==="lawyer"?`<section><h3>Lawyer</h3><dl>${row('Name',c.lawyerName)}${row('Firm',c.lawyerFirm)}${row('Phone',fp(c.lawyerPhone))}${row('Email',c.lawyerEmail)}</dl></section>
+${ptab==="lawyer"?`<section><h3>Lawyer</h3><dl>${row('Name',c.lawyerName)}${row('Firm',c.lawyerFirm)}${rowTel('Phone',c.lawyerPhone)}${rowMail('Email',c.lawyerEmail)}</dl></section>
 <section><h3>Notes</h3><p style="white-space:pre-wrap;margin:8px 0">${esc(c.notes||'—')}</p></section>`:""}
 </div>
 <p class="note">LTV estimates assume regular payments, Canadian semi-annual compounding and ${esc(growth)}% yearly home value growth. Check against the lender's statement before quoting.</p>`}
@@ -296,9 +350,9 @@ ${m.map((x,i)=>`<div class="bar"><span>${names[i]}${x.n?' ('+x.n+')':''}</span><
 
 function settingsView(){
 $('#main').innerHTML=`<div class="two">
-<div class="card"><h2>Data folder</h2><p style="margin:0">Your clients are saved in <b>${esc(DATA_FILE)}</b> inside the folder <b>${esc(dir?.name||'')}</b>. A dated copy goes into its “${BACKUP_DIR}” folder once a day (the last ${KEEP_BACKUPS} are kept).</p>
-<div class="btns"><button id="pickFolder">Change data folder</button></div>
-<p class="note">Choosing a different folder opens (or starts) the data file in that folder. To move your data, copy ${esc(DATA_FILE)} into the new folder first.</p></div>
+<div class="card"><h2>Where your data is</h2><p style="margin:0">Saved in <b>${esc(DATA_FILE)}</b> in <b>${esc(store?.label||'')}</b>. A dated copy goes into its “${BACKUP_DIR}” folder once a day (the last ${KEEP_BACKUPS} are kept).</p>
+<div class="btns">${canDrive&&store?.kind!=='drive'?'<button class="pri" id="toDrive">Move my data to Google Drive</button>':''}${canFolder?`<button id="pickFolder">${store?.kind==='folder'?'Change data folder':'Use a folder on this computer'}</button>`:''}<button id="importJson">Open a data file (.json)</button></div>
+<p class="note">${store?.kind==='drive'?'Your phone and computer both use this Google Drive file, so changes show up on both.':'Only this computer can see this folder. Move to Google Drive to use Client Desk on your phone as well.'}</p><p class="note" id="dmsg"></p></div>
 <div class="card"><h2>Password for Earnings and Commission</h2>${pw?`<p style="margin:0">A password is set. Earnings and each client's Commission tab ask for it.</p>${locked()?'<p class="note">Unlock Earnings or a Commission tab first to change or remove the password.</p>':`<form id="pwForm"><label>New password<input type="password" name="p1" autocomplete="new-password"></label><label>Type it again<input type="password" name="p2" autocomplete="new-password"></label><p class="err" id="pwerr"></p><div class="btns"><button type="submit">Change password</button><button type="button" class="danger" id="pwRemove">Remove password</button></div></form>`}`:`<p style="margin:0">Set a password to hide Earnings and each client's Commission tab.</p><form id="pwForm"><label>New password<input type="password" name="p1" autocomplete="new-password"></label><label>Type it again<input type="password" name="p2" autocomplete="new-password"></label><p class="err" id="pwerr"></p><div class="btns"><button class="pri" type="submit">Set password</button></div></form>`}
 <p class="note">Only a scrambled fingerprint of the password is stored, never the password itself. There's no way to recover a forgotten password, so keep it somewhere safe.</p></div>
 <div class="card"><h2>Rates</h2>
@@ -392,6 +446,15 @@ try{
 if(t.id==='lockBtn'){unlocked=false;clearTimeout(lockTimer);render();return}
 if(t.id==='pwRemove'){if(t.dataset.sure){pw=null;unlocked=true;await saveData();render()}else{t.dataset.sure=1;t.textContent='Click again to remove'}return}
 if(t.id==='pickFolder'){await chooseFolder();return}
+if(t.id==='useDrive'){await useDrive();return}
+if(t.id==='reconnect'){await driveSignIn();t.closest('.banner')?.remove();await refreshIfChanged();return}
+if(t.id==='importJson'){confirmReplace=null;$('#jsonFile').click();return}
+if(t.id==='doReplace'&&confirmReplace){const d=confirmReplace;confirmReplace=null;const before=[clients,growth,prime,pw];applyData(d);unlocked=!pw;try{await saveData();render();$('#dmsg').textContent='Data replaced.'}catch(x){[clients,growth,prime,pw]=before}return}
+if(t.id==='noReplace'){confirmReplace=null;$('#dmsg').textContent='';return}
+if(t.id==='toDrive'){const keep=dataText();await driveSignIn();gEmail=gEmail||'';store=driveStore();lsSet('cd-mode','drive');
+const ex=await store.load();if(ex&&ex.text.trim()){fileStamp=ex.stamp;applyData(JSON.parse(ex.text));loaded=true;render();setSaved('Google Drive');alertBox('Google Drive already had Client Desk data, so it was opened instead (nothing was overwritten). Your computer folder still has its own copy.')}
+else{fileStamp=0;backedUpToday=true;fileStamp=await store.save(keep);await loadData();alertBox('Done: your data is now in Google Drive › Client Desk. Open Client Desk on your phone and sign in with the same Google account.')}
+try{const u=await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+gTok}})).json();if(u.email){gEmail=u.email;lsSet('cd-email',u.email);render()}}catch(e){}return}
 if(t.id==='reopen'){await reopenFolder();return}
 if(!loaded)return;
 if(t.dataset.v){view=t.dataset.v;editing=null;render();return}
@@ -406,7 +469,7 @@ if(t.id==='edit'){editing=sel;render();return}
 if(t.id==='called'){const before=clients;clients=clients.map(c=>c.id===sel?{...c,status:'Contacted',lastContact:iso(today)}:c);try{await saveData();render()}catch(x){clients=before}return}
 if(t.id==='cancel'){editing=null;prefill=null;pnote='';render();return}
 if(t.id==='py'){yr--;render();return}if(t.id==='ny'){yr++;render();return}
-if(t.id==='exportCsv'){const ed=await dir.getDirectoryHandle(EXPORT_DIR,{create:true}),name='clients-'+iso(new Date())+'.csv';await writeFile(name,toCSV(),ed);$('#iomsg').textContent=`Saved ${clients.length} client${clients.length===1?'':'s'} to ${dir.name}\\${EXPORT_DIR}\\${name}`;return}
+if(t.id==='exportCsv'){const name='clients-'+iso(new Date())+'.csv',where=await store.exportCSV(name,toCSV());$('#iomsg').textContent=`Saved ${clients.length} client${clients.length===1?'':'s'} to ${where==='your Downloads'?'your Downloads ('+name+')':where}.`;return}
 if(t.id==='importCsv'){$('#csvFile').click();return}
 if(t.id==='del'){if(t.dataset.sure){clients=clients.filter(c=>c.id!==editing);await saveData();sel=null;editing=null;render()}else{t.dataset.sure=1;t.textContent='Click again to delete for good'}}
 }catch(x){if(x&&x.name==='AbortError')return;console.error(x)}
@@ -417,6 +480,8 @@ document.addEventListener('change',async e=>{
 const t=e.target;
 if(t.id==='grow'||t.id==='prime'){const v=t.value.trim()===''?'':parseFloat(t.value);if(v===''||!isNaN(v)){if(t.id==='grow')growth=v===''?3:v;else prime=v;try{await saveData()}catch(x){}render()}return}
 if(t.form&&t.form.id==='form'&&(t.name==='start'||t.name==='termYrs')){const f=t.form,s=pd(f.start.value),n=+f.termYrs.value;if(s&&n&&!f.maturity.value)f.maturity.value=iso(addM(s,Math.round(n*12)));return}
+if(t.id==='jsonFile'){const file=t.files[0];t.value='';if(!file)return;const m=$('#dmsg');try{const d=JSON.parse(await file.text());if(!Array.isArray(d.clients))throw 0;
+if(!confirmReplace){confirmReplace=d;m.innerHTML=`This file has <b>${d.clients.length}</b> client${d.clients.length===1?'':'s'}. It will <b>replace</b> the ${clients.length} client${clients.length===1?'':'s'} now in Client Desk (today's backup keeps the current list). <button id="doReplace" class="danger">Replace my data</button> <button id="noReplace">Cancel</button>`}}catch(x){m.textContent='That is not a Client Desk data file.'}return}
 if(t.id==='csvFile'){const file=t.files[0];t.value='';if(!file)return;try{const r=await importCSV(file);render();$('#iomsg').textContent=`Imported ${r.added} client${r.added===1?'':'s'}${r.skipped?`, skipped ${r.skipped} (blank or already in your list)`:''}.`}catch(x){const m=$('#iomsg');if(m)m.textContent=x.message==='noname'?'That CSV has no “Client name” column. Use a file exported by Client Desk.':'Could not import that file.'}return}
 if(t.id==='appFile'){const file=t.files[0];t.value='';if(!file)return;
 view='clients';sel=null;editing=null;render();
@@ -447,13 +512,15 @@ try{await saveData();sel=id;editing=null;prefill=null;pnote='';render()}catch(x)
 });
 
 /* ---------- Start ---------- */
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 (async()=>{
 render();
-if(!window.showDirectoryPicker){showMsg('<h2>Open Client Desk in Microsoft Edge or Google Chrome</h2><p>This browser can\'t save to a folder on your computer. Use the “Client Desk” shortcut, which opens it in Edge.</p>');return}
-const saved=await idbGet('dir');
-if(saved){dir=saved;try{if(await dir.queryPermission({mode:'readwrite'})==='granted'){await loadData();return}}catch(e){}
-showMsg(`<h2>Welcome back</h2><p>Click below to open your client data in the folder “${esc(dir.name)}”. Windows asks for permission each time Client Desk starts.</p><div class="btns"><button class="pri" id="reopen">Open my data</button><button id="pickFolder">Use a different folder</button></div>`);return}
-showMsg(`<h2>Choose where to keep your client data</h2><p>Pick a folder on your computer, for example <b>Documents\\Client Desk Data</b>, or a folder on an encrypted or backed-up drive. Client Desk saves everything in a file called ${esc(DATA_FILE)} there, plus a daily backup copy. Nothing is sent over the internet.</p><p>If you already have a data folder, pick that same folder to open it.</p><div class="btns"><button class="pri" id="pickFolder">Choose folder</button></div>`);
+const mode=lsGet('cd-mode');
+if(mode==='drive'&&canDrive){showMsg(`<h2>Welcome back</h2><p>Tap below to open your client data from Google Drive${gEmail?' ('+esc(gEmail)+')':''}.</p><div class="btns"><button class="pri" id="useDrive">Open my data</button></div>`);return}
+if(mode!=='drive'&&canFolder){const h=await idbGet('dir');if(h){try{if(await h.queryPermission({mode:'readwrite'})==='granted'){store=folderStore(h);await loadData();return}}catch(e){}
+showMsg(`<h2>Welcome back</h2><p>Click below to open your client data in the folder “${esc(h.name)}”. Windows asks for permission each time Client Desk starts.</p><div class="btns"><button class="pri" id="reopen">Open my data</button>${canDrive?'<button id="useDrive">Use Google Drive instead</button>':''}<button id="pickFolder">Use a different folder</button></div>`);return}}
+if(!canDrive&&!canFolder){showMsg('<h2>Client Desk can’t save data in this browser</h2><p>On your phone, open the Client Desk web address in Chrome. On a computer, use Microsoft Edge or Google Chrome.</p>');return}
+showMsg(`<h2>Where should Client Desk keep your data?</h2>${canDrive?`<p><b>Google Drive</b> works on your phone and computer: one file in your Google Drive, folder “Client Desk”, plus a daily backup. Sign in with your Google account.</p><div class="btns"><button class="pri" id="useDrive">Use Google Drive</button></div>`:''}${canFolder?`<p style="margin-top:16px"><b>A folder on this computer</b>, for example Documents\\Client Desk Data. Only this computer can see it.</p><div class="btns"><button id="pickFolder">Choose folder</button></div>`:''}<p class="note">Already using Client Desk on another device? Choose the same option and the same Google account or folder to open your existing data.</p>`);
 })();
 }
 </script>

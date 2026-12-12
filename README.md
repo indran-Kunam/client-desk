@@ -14,7 +14,18 @@ Each time you start Client Desk, click **Open my data** to allow it to use that 
 
 No install? You can also double-click **`Client Desk.bat`**.
 
-## Where the data is
+## Phone + computer app (Google Drive)
+
+Client Desk can also run from the web address **https://indran-kunam.github.io/client-desk/** (GitHub Pages) and keep its data in **Google Drive › Client Desk › ClientDesk-data.json**. Then the phone (Chrome → Add to Home screen) and the computer (Edge → Apps → Install) use the same data. Every push to `main` updates the app on both.
+
+One-time setup:
+1. **GitHub Pages**: repository Settings → Pages → Source "Deploy from a branch", branch `main`, folder `/ (root)` → Save. (Free Pages needs a public repository; the code is public, client data never is.)
+2. **Google Cloud** (signed in with the Google account that will hold the data): create a project "Client Desk" → APIs & Services → Library → enable **Google Drive API** → OAuth consent screen: External, name Client Desk, Testing, add your email as a test user → Credentials → Create credentials → OAuth client ID → Web application → Authorized JavaScript origins: `https://indran-kunam.github.io` → Create.
+3. Put the Client ID in `app/config.js` (`googleClientId`). It is not a secret.
+
+The app asks only for the `drive.file` permission: it can see files it created itself, nothing else in your Drive. Data is saved with a daily backup in `Client Desk/backups`. If two devices edit at once, the second save is refused and reloads the newest copy. Google sign-in lasts about an hour; after that the app shows "Reconnect Google Drive".
+
+## Where the data is (folder on this computer)
 
 Inside the folder you chose:
 
