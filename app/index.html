@@ -57,6 +57,7 @@ main{padding-block:20px 48px}
 .keys div{padding:3px 12px 3px 0;line-height:1.3;font-size:13px}
 .keys span{display:block;font-size:11px;line-height:1.3;color:var(--mute)}
 .keys .tag{display:inline;font-size:11px;margin-left:6px}
+.mini{min-height:24px;padding:0 8px;font-size:12px;margin-left:6px;border-color:var(--brick);color:var(--brick)}
 .keys b{font-size:13px;line-height:1.3}
 .secs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px 28px;margin-top:16px}
 .secs h3{font-size:17px;padding:10px 0 6px;border-bottom:1px solid var(--ink)}
@@ -164,14 +165,14 @@ function bal(c,k){const L=+c.amount,r=effRate(c),A=+c.amort;if(!L)return null;if
 function calc(c){
 const mat=pd(c.maturity),st=pd(c.start),o={mat,st};
 o.callBy=mat?addM(mat,-3):null;o.dCall=o.callBy?days(o.callBy):null;
-o.alert=!mat?'':(c.status==='Renewed'||c.status==='Lost')?'done':o.dCall<=0?'now':o.dCall<=30?'soon':'ok';
+o.alert=!mat?'':(c.status==='Renewed'||c.status==='Lost')?'done':c.status==='Contacted'?'called':o.dCall<=0?'now':o.dCall<=30?'soon':'ok';
 o.fmat=pd(c.firstMaturity);o.fCallBy=o.fmat?addM(o.fmat,-3):null;o.fdCall=o.fCallBy?days(o.fCallBy):null;
 o.nb=nextB(c.birthday);o.cnb=nextB(c.coBirthday);
 const V=+c.value,pr=+c.prior||0;
 if(V&&c.amount){const k=st&&today>st?mBetween(st,mat&&today>mat?mat:today):0;o.cur=(bal(c,k)+pr)/V;
 o.balMat=st&&mat?bal(c,mBetween(st,mat)):+c.amount;const yrs=mat&&mat>today?(mat-today)/31557600000:0;o.fut=(o.balMat+pr)/(V*Math.pow(1+growth/100,yrs))}
 o.earned=(+c.commission||0)+(+c.extra||0);return o}
-const AL={now:['Call now','t-now'],soon:['Call soon','t-soon'],ok:['OK','t-ok'],done:['Done','t-done']};
+const AL={now:['Call now','t-now'],soon:['Call soon','t-soon'],called:['Called','t-ok'],ok:['OK','t-ok'],done:['Done','t-done']};
 const tag=(a,d)=>a?`<span class="tag ${AL[a][1]}">${AL[a][0]}${a==='soon'||a==='now'?' · '+(d<=0?Math.abs(d)+'d late':d+'d'):''}</span>`:'';
 
 /* ---------- Folder storage (File System Access API) ---------- */
@@ -228,8 +229,8 @@ $('#stats').innerHTML=v.map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${
 
 function listHTML(){
 const ql=q.toLowerCase().trim(),qd=dig(q);
-let rows=clients.map(c=>({c,o:calc(c)})).filter(({c,o})=>(!ql||[c.name,c.coName,c.address,c.lender,c.email,c.coEmail,c.appNo].some(x=>String(x||'').toLowerCase().includes(ql))||(qd.length>=3&&[c.phone,c.coPhone].some(p=>dig(p).includes(qd))))&&(filt==='all'||(filt==='call'&&(o.alert==='now'||o.alert==='soon'))||(filt==='bday'&&[o.nb,o.cnb].some(b=>b&&days(b)<=30))));
-const rank={now:0,soon:1,ok:2,'':3,done:4};
+let rows=clients.map(c=>({c,o:calc(c)})).filter(({c,o})=>(!ql||[c.name,c.coName,c.address,c.lender,c.email,c.coEmail,c.appNo].some(x=>String(x||'').toLowerCase().includes(ql))||(qd.length>=3&&[c.phone,c.coPhone].some(p=>dig(p).includes(qd))))&&(filt==='all'||(filt==='call'&&(o.alert==='now'||o.alert==='soon'||o.alert==='called'))||(filt==='bday'&&[o.nb,o.cnb].some(b=>b&&days(b)<=30))));
+const rank={now:0,soon:1,called:2,ok:3,'':4,done:5};
 rows.sort((a,b)=>rank[a.o.alert]-rank[b.o.alert]||(a.o.dCall??1e9)-(b.o.dCall??1e9)||String(a.c.name).localeCompare(b.c.name));
 return `<div class="tools"><input id="q" type="search" placeholder="Name or phone" value="${esc(q)}" aria-label="Search clients">
 <div class="chips">${[['all','All'],['call','Calls due'],['bday','Birthdays']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${filt===k}">${l}</button>`).join('')}</div></div>
@@ -243,7 +244,7 @@ const bdTxt=b=>b?fd(b)+(days(b)===0?' — today!':days(b)<=30?' — in '+days(b)
 return `<button class="back" id="back">← All clients</button>
 <div class="ph"><h2>${esc(c.name||'Unnamed')}</h2>${c.address?`<p>${esc(c.address)}</p>`:''}<button id="edit">Edit</button></div>
 <div class="keys">
-<div><span>Renewal call</span><b>${o.callBy?esc(fd(o.callBy)):'–'}</b>${tag(o.alert,o.dCall)}</div>
+<div><span>Renewal call</span><b>${o.callBy?esc(fd(o.callBy)):'–'}</b>${tag(o.alert,o.dCall)}${o.alert==='now'||o.alert==='soon'?' <button id="called" class="mini">Mark as called</button>':''}${o.alert==='called'&&c.lastContact?`<span class="tag t-done" style="margin-left:6px">${esc(fd(pd(c.lastContact)))}</span>`:''}</div>
 <div><span>Current LTV</span><b>${pct(o.cur)}</b></div>
 <div><span>Future LTV</span><b>${pct(o.fut)}</b></div>
 </div>
@@ -274,12 +275,12 @@ function clientsView(){$('#main').innerHTML=`<div class="app${sel||editing?' sel
 
 function remindersView(){
 const calls=[],bds=[];
-for(const c of clients){const o=calc(c);if(o.callBy&&o.alert!=='done'&&o.dCall<=90)calls.push({c,o,d:o.dCall,cb:o.callBy,what:'Our mortgage'});
+for(const c of clients){const o=calc(c);if(o.callBy&&o.alert!=='done'&&o.dCall<=90)calls.push({c,o,d:o.dCall,cb:o.callBy,what:'Our mortgage',a:o.alert==='called'?'called':null});
 if(o.fCallBy&&c.status!=='Lost'&&o.fdCall<=90)calls.push({c,o,d:o.fdCall,cb:o.fCallBy,what:'1st mortgage'+(c.firstLender?' ('+c.firstLender+')':'')});
 for(const[b,n,p]of[[o.nb,c.name,c.phone],[o.cnb,c.coName,c.coPhone]])if(b&&days(b)<=30)bds.push({b,n,p,id:c.id})}
 calls.sort((a,b)=>a.d-b.d);bds.sort((a,b)=>a.b-b.b);
 $('#main').innerHTML=`<div class="two">
-<div class="card"><h2>Renewal calls in the next 90 days</h2>${calls.length?`<table><thead><tr><th>Client</th><th>Phone</th><th>Which</th><th>Call by</th><th>When</th></tr></thead><tbody>${calls.map(({c,d,cb,what})=>`<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.name)}</a></td><td>${esc(fp(c.phone))}</td><td>${esc(what)}</td><td>${esc(fd(cb))}</td><td>${tag(d<=0?'now':d<=30?'soon':'ok',d)}</td></tr>`).join('')}</tbody></table>`:'<p>No renewal calls due in the next 90 days.</p>'}</div>
+<div class="card"><h2>Renewal calls in the next 90 days</h2>${calls.length?`<table><thead><tr><th>Client</th><th>Phone</th><th>Which</th><th>Call by</th><th>When</th></tr></thead><tbody>${calls.map(({c,d,cb,what,a})=>`<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.name)}</a></td><td>${esc(fp(c.phone))}</td><td>${esc(what)}</td><td>${esc(fd(cb))}</td><td>${tag(a||(d<=0?'now':d<=30?'soon':'ok'),d)}</td></tr>`).join('')}</tbody></table>`:'<p>No renewal calls due in the next 90 days.</p>'}</div>
 <div class="card"><h2>Birthdays in the next 30 days</h2>${bds.length?`<table><thead><tr><th>Name</th><th>Phone</th><th>Birthday</th></tr></thead><tbody>${bds.map(x=>`<tr><td><a href="#" data-open="${esc(x.id)}">${esc(x.n)}</a></td><td>${esc(fp(x.p))}</td><td>${esc(fd(x.b))}${days(x.b)===0?' — today!':' — in '+days(x.b)+' days'}</td></tr>`).join('')}</tbody></table>`:'<p>No birthdays in the next 30 days.</p>'}</div></div>`}
 
 function earningsView(){
@@ -402,6 +403,7 @@ if(t.dataset.f){filt=t.dataset.f;render();return}
 if(t.dataset.tab){ptab=t.dataset.tab;render();return}
 if(t.id==='back'){sel=null;render();return}
 if(t.id==='edit'){editing=sel;render();return}
+if(t.id==='called'){const before=clients;clients=clients.map(c=>c.id===sel?{...c,status:'Contacted',lastContact:iso(today)}:c);try{await saveData();render()}catch(x){clients=before}return}
 if(t.id==='cancel'){editing=null;prefill=null;pnote='';render();return}
 if(t.id==='py'){yr--;render();return}if(t.id==='ny'){yr++;render();return}
 if(t.id==='exportCsv'){const ed=await dir.getDirectoryHandle(EXPORT_DIR,{create:true}),name='clients-'+iso(new Date())+'.csv';await writeFile(name,toCSV(),ed);$('#iomsg').textContent=`Saved ${clients.length} client${clients.length===1?'':'s'} to ${dir.name}\\${EXPORT_DIR}\\${name}`;return}
