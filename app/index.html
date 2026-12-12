@@ -115,8 +115,9 @@ const FIELDS=[
 ['Client','status','Status','select',['Active','Contacted','Renewed','Lost']],['Client','lastContact','Last contact','date'],
 ['Mortgage','lender','Lender','text'],['Mortgage','lenderType','Lender type','select',['A lender','B lender','Private (C lender)']],['Mortgage','position','Position','select',['1st','2nd','3rd']],
 ['Mortgage','amount','Mortgage amount ($)','number'],['Mortgage','rate','Rate (%)','number'],['Mortgage','rateType','Rate type','select',['Fixed','Variable']],['Mortgage','spread','Spread to prime (%, e.g. 0.09 or -0.5)','number'],['Mortgage','termYrs','Term (yrs)','number'],['Mortgage','amort','Amortization (yrs, blank = interest-only)','number'],
-['Mortgage','start','Mortgage start','date'],['Mortgage','maturity','Maturity date','date'],['Mortgage','value','Property value ($)','number'],['Mortgage','prior','Prior mortgage balance ($)','number'],
+['Mortgage','start','Mortgage start','date'],['Mortgage','maturity','Maturity date','date'],['Mortgage','value','Property value ($)','number'],
 ['Mortgage','dealType','Deal type','select',['Purchase','Refinance','Renewal','Switch/Transfer','Private','Commercial']],['Mortgage','appNo','Application no.','text'],['Mortgage','address','Property address','text','wide'],
+['1st mortgage (for 2nd / 3rd position)','firstLender','1st mortgage lender','text'],['1st mortgage (for 2nd / 3rd position)','prior','1st mortgage balance ($)','number'],['1st mortgage (for 2nd / 3rd position)','firstRate','1st mortgage rate (%)','number'],['1st mortgage (for 2nd / 3rd position)','firstRateType','1st mortgage rate type','select',['Fixed','Variable']],['1st mortgage (for 2nd / 3rd position)','firstPayment','1st mortgage monthly payment ($)','number'],['1st mortgage (for 2nd / 3rd position)','firstMaturity','1st mortgage maturity','date'],
 ['Lawyer','lawyerName','Lawyer name','text'],['Lawyer','lawyerFirm','Law firm','text'],['Lawyer','lawyerPhone','Lawyer phone','tel'],['Lawyer','lawyerEmail','Lawyer email','email'],
 ['Commission','commission','Commission ($)','number'],['Commission','extra','Extra income ($)','number'],['Commission','extraSource','Extra source','text'],
 ['Notes','notes','Notes','textarea','wide']];
@@ -146,6 +147,7 @@ function calc(c){
 const mat=pd(c.maturity),st=pd(c.start),o={mat,st};
 o.callBy=mat?addM(mat,-3):null;o.dCall=o.callBy?days(o.callBy):null;
 o.alert=!mat?'':(c.status==='Renewed'||c.status==='Lost')?'done':o.dCall<=0?'now':o.dCall<=30?'soon':'ok';
+o.fmat=pd(c.firstMaturity);o.fCallBy=o.fmat?addM(o.fmat,-3):null;o.fdCall=o.fCallBy?days(o.fCallBy):null;
 o.nb=nextB(c.birthday);o.cnb=nextB(c.coBirthday);
 const V=+c.value,pr=+c.prior||0;
 if(V&&c.amount){const k=st&&today>st?mBetween(st,mat&&today>mat?mat:today):0;o.cur=(bal(c,k)+pr)/V;
@@ -231,7 +233,8 @@ return `<button class="back" id="back">← All clients</button>
 </div>
 <div class="secs">
 <section><h3>Contact</h3><dl>${row('Phone',fp(c.phone))}${row('Email',c.email)}${row('Birthday',bdTxt(o.nb))}${row('Co-applicant',c.coName)}${row('Co-app. phone',fp(c.coPhone))}${row('Co-app. birthday',bdTxt(o.cnb))}${row('Status',c.status)}${row('Last contact',fd(pd(c.lastContact)))}</dl></section>
-<section><h3>Mortgage</h3><dl>${row('Lender',c.lender)}${row('Lender type',c.lenderType)}${row('Position',c.position)}${row('Amount',money(c.amount))}${row('Rate',c.rate?c.rate+'%':'')}${row('Rate type',c.rateType)}${row('Spread to prime',c.spread!==''&&c.spread!=null?(+c.spread<0?'prime − ':'prime + ')+Math.abs(+c.spread).toFixed(2)+'%':'')}${row('Current rate',hasSp(c)?effRate(c).toFixed(2)+'% (prime '+(+prime).toFixed(2)+'%)':'')}${row('Term',c.termYrs?c.termYrs+' yrs':'')}${row('Amortization',c.amort?c.amort+' yrs':'Interest-only / not set')}${row('Start',fd(o.st))}${row('Maturity',fd(o.mat))}${row('Property value',money(c.value))}${row('Prior balance',money(c.prior))}${row('Balance at renewal',money(o.balMat))}${row('Deal type',c.dealType)}${row('Application',c.appNo)}</dl></section>
+<section><h3>Mortgage</h3><dl>${row('Lender',c.lender)}${row('Lender type',c.lenderType)}${row('Position',c.position)}${row('Amount',money(c.amount))}${row('Rate',c.rate?c.rate+'%':'')}${row('Rate type',c.rateType)}${row('Spread to prime',c.spread!==''&&c.spread!=null?(+c.spread<0?'prime − ':'prime + ')+Math.abs(+c.spread).toFixed(2)+'%':'')}${row('Current rate',hasSp(c)?effRate(c).toFixed(2)+'% (prime '+(+prime).toFixed(2)+'%)':'')}${row('Term',c.termYrs?c.termYrs+' yrs':'')}${row('Amortization',c.amort?c.amort+' yrs':'Interest-only / not set')}${row('Start',fd(o.st))}${row('Maturity',fd(o.mat))}${row('Property value',money(c.value))}${row('Balance at renewal',money(o.balMat))}${row('Deal type',c.dealType)}${row('Application',c.appNo)}</dl></section>
+${c.position&&c.position!=='1st'||c.firstLender||c.prior?`<section><h3>1st mortgage (ahead)</h3><dl>${row('Lender',c.firstLender)}${row('Balance',money(c.prior))}${row('Rate',c.firstRate?c.firstRate+'%':'')}${row('Rate type',c.firstRateType)}${row('Monthly payment',money(c.firstPayment))}${row('Maturity',fd(o.fmat))}${row('Renewal call',o.fCallBy?fd(o.fCallBy)+(o.fdCall<=0?' — call now':o.fdCall<=90?' — in '+o.fdCall+' days':''):'')}${row('Combined balance',c.amount&&c.prior?money(+c.amount + +c.prior):'')}</dl>${!c.prior?'<p class="note">Add the 1st mortgage balance to get the combined LTV.</p>':''}</section>`:''}
 <section><h3>Lawyer</h3><dl>${row('Name',c.lawyerName)}${row('Firm',c.lawyerFirm)}${row('Phone',fp(c.lawyerPhone))}${row('Email',c.lawyerEmail)}</dl>
 <h3 style="margin-top:12px">Commission</h3><dl>${row('Commission',money(c.commission))}${row('Extra income',money(c.extra))}${row('Extra source',c.extraSource)}</dl></section>
 <section><h3>Notes</h3><p style="white-space:pre-wrap;margin:8px 0">${esc(c.notes||'—')}</p></section>
@@ -253,11 +256,12 @@ function clientsView(){$('#main').innerHTML=`<div class="app${sel||editing?' sel
 
 function remindersView(){
 const calls=[],bds=[];
-for(const c of clients){const o=calc(c);if(o.callBy&&o.alert!=='done'&&o.dCall<=90)calls.push({c,o});
+for(const c of clients){const o=calc(c);if(o.callBy&&o.alert!=='done'&&o.dCall<=90)calls.push({c,o,d:o.dCall,cb:o.callBy,what:'Our mortgage'});
+if(o.fCallBy&&c.status!=='Lost'&&o.fdCall<=90)calls.push({c,o,d:o.fdCall,cb:o.fCallBy,what:'1st mortgage'+(c.firstLender?' ('+c.firstLender+')':'')});
 for(const[b,n,p]of[[o.nb,c.name,c.phone],[o.cnb,c.coName,c.coPhone]])if(b&&days(b)<=30)bds.push({b,n,p,id:c.id})}
-calls.sort((a,b)=>a.o.dCall-b.o.dCall);bds.sort((a,b)=>a.b-b.b);
+calls.sort((a,b)=>a.d-b.d);bds.sort((a,b)=>a.b-b.b);
 $('#main').innerHTML=`<div class="two">
-<div class="card"><h2>Renewal calls in the next 90 days</h2>${calls.length?`<table><thead><tr><th>Client</th><th>Phone</th><th>Call by</th><th>Status</th></tr></thead><tbody>${calls.map(({c,o})=>`<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.name)}</a></td><td>${esc(fp(c.phone))}</td><td>${esc(fd(o.callBy))}</td><td>${tag(o.alert,o.dCall)||'Upcoming'}</td></tr>`).join('')}</tbody></table>`:'<p>No renewal calls due in the next 90 days.</p>'}</div>
+<div class="card"><h2>Renewal calls in the next 90 days</h2>${calls.length?`<table><thead><tr><th>Client</th><th>Phone</th><th>Which</th><th>Call by</th><th>When</th></tr></thead><tbody>${calls.map(({c,d,cb,what})=>`<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.name)}</a></td><td>${esc(fp(c.phone))}</td><td>${esc(what)}</td><td>${esc(fd(cb))}</td><td>${tag(d<=0?'now':d<=30?'soon':'ok',d)}</td></tr>`).join('')}</tbody></table>`:'<p>No renewal calls due in the next 90 days.</p>'}</div>
 <div class="card"><h2>Birthdays in the next 30 days</h2>${bds.length?`<table><thead><tr><th>Name</th><th>Phone</th><th>Birthday</th></tr></thead><tbody>${bds.map(x=>`<tr><td><a href="#" data-open="${esc(x.id)}">${esc(x.n)}</a></td><td>${esc(fp(x.p))}</td><td>${esc(fd(x.b))}${days(x.b)===0?' — today!':' — in '+days(x.b)+' days'}</td></tr>`).join('')}</tbody></table>`:'<p>No birthdays in the next 30 days.</p>'}</div></div>`}
 
 function earningsView(){
@@ -301,6 +305,7 @@ async function importCSV(file){
 const rows=parseCSV(await file.text());if(rows.length<2)throw new Error('empty');
 const head=rows[0].map(h=>h.trim().toLowerCase()),idx={};
 for(const[,k,l]of FIELDS){const i=head.indexOf(l.toLowerCase());if(i>=0)idx[k]=i}
+if(idx.prior==null){const i=head.indexOf('prior mortgage balance ($)');if(i>=0)idx.prior=i}
 if(idx.name==null)throw new Error('noname');
 let added=0,skipped=0;
 for(const r of rows.slice(1)){const d={};for(const[,k]of FIELDS){let v=idx[k]!=null?(r[idx[k]]??'').trim():'';d[k]=NUM.has(k)?(v===''?'':+v.replace(/[$,%]/g,'')):v}
@@ -337,13 +342,22 @@ const lender=m(/Lender:\s*(.+?)\s+Mortgage Amt:/,M)||m(/Lender:\s*([^\n]+)/,M);
 const io=/Interest Only:\s*Yes/i.test(M);
 const dealType=/purchase/i.test(purpose)?'Purchase':/refinanc|equity/i.test(purpose)?'Refinance':/renew/i.test(purpose)?'Renewal':/switch|transfer/i.test(purpose)?'Switch/Transfer':'';
 const a0=ap[0]||{},a1=ap[1]||{};
+const subj=m(/Subject Property:[ \t]*\n?\s*([^\n]+)/,S),norm=x=>String(x).toLowerCase().replace(/^#?\s*\d+\s*-\s*/,'').replace(/[^a-z0-9]/g,'').slice(0,18);
+let ex=null;
+for(const mm of t.matchAll(/Existing Mortgages/g)){const at=mm.index,seg=t.slice(at,at+700).split(/Rental Information|Property Address|Subject Property:|Down Payment|Mortgage Request:|Applicant Details:/)[0];
+const inSubj=at>=sp&&(mr<0||at<mr),before=t.slice(0,at),ad=[...before.matchAll(/Address:\s*([^\n]+)/g)].pop();
+if(!inSubj&&!(ad&&subj&&norm(ad[1])===norm(subj)))continue;
+const e={type:m(/Mortgage Type:\s*(\d)/,seg),bal:num(m(/Balance:\s*\$([\d,]+(?:\.\d+)?)/,seg)),pay:num(m(/Mthly Pmt:\s*\$([\d,]+(?:\.\d+)?)/,seg)),
+lender:m(/Lender:\s*(.+?)\s+Rate:/,seg)||m(/Lender:\s*([^\n]+)/,seg),rate:num(m(/Rate:\s*([\d.]+)%/,seg)),rt:m(/Rate Type:\s*([A-Za-z]+)/,seg),mat:dt(m(new RegExp('Maturity Date:\\s*'+DATE),seg))};
+if(!ex||e.type==='1')ex=e;if(e.type==='1')break}
 return{name:a0.name||'',phone:fp(a0.phone),email:a0.email||'',birthday:a0.dob||'',coName:a1.name||'',coPhone:fp(a1.phone),coBirthday:a1.dob||'',
 status:'Active',lastContact:iso(today),lender,lenderType:/private|\bmic\b|investment/i.test(lender)?'Private (C lender)':'',position:{1:'1st',2:'2nd',3:'3rd'}[mt]||'',
 rateType:(r=>/fix/i.test(r)?'Fixed':r?'Variable':'')(m(/Rate Type:\s*([A-Za-z]+)/,M)),amount:num(m(/Mortgage Amt:\s*\$([\d,]+(?:\.\d+)?)/,M)),rate:num(m(/Net Rate:\s*([\d.]+)%/,M)||m(/Interest Rate:\s*([\d.]+)%/,M)),
 spread:(v=>v&&+v!==0?+v:'')(m(/Variable to Prime:\s*(-?[\d.]+)%/,M)),
 termYrs:num(m(/Term:\s*(\d+(?:\.\d+)?)\s*year/,M)),amort:io?'':num(m(/AM:\s*(\d+(?:\.\d+)?)\s*year/,M)),
 start:dt(m(new RegExp('Closing Date:\\s*'+DATE),M))||dt(m(new RegExp('Interest Adj Date:\\s*'+DATE),M)),maturity:dt(m(new RegExp('Maturity Date:\\s*'+DATE),M)),
-value:num(m(/(?:Appraised Value|Pur\. Price\/Value|Purchase Price|Estimated Value):\s*\$([\d,]+(?:\.\d+)?)/,S)),prior:'',dealType,
+value:num(m(/(?:Appraised Value|Pur\. Price\/Value|Purchase Price|Estimated Value):\s*\$([\d,]+(?:\.\d+)?)/,S)),dealType,
+...(mt&&mt!=='1'&&ex?{firstLender:ex.lender,prior:ex.bal,firstRate:ex.rate,firstRateType:/fix/i.test(ex.rt)?'Fixed':ex.rt?'Variable':'',firstPayment:ex.pay,firstMaturity:ex.mat}:{prior:''}),
 appNo:m(/Application No\.?\s*([A-Z0-9-]+)/),address:m(/Subject Property:[ \t]*\n?\s*([^\n]+)/,S),
 lawyerName:m(/(?:Solicitor|Lawyer)(?: Name)?:\s*([^\n]+)/),lawyerFirm:m(/(?:Law Firm|Firm Name|Firm):\s*([^\n]+)/),lawyerPhone:'',lawyerEmail:'',
 commission:'',extra:'',extraSource:'',notes:m(/Product:\s*([^\n]+)/,M)}}
@@ -382,6 +396,7 @@ const box=document.querySelector('.prof');if(box)box.innerHTML='<p>Reading the a
 try{const txt=await pdfText(file);if(!/Mortgage Request|Applicant Details/.test(txt))throw new Error('notvel');
 const d=parseApp(txt),miss=[];
 if(prime!==''){const p=+prime,diff=d.rate!==''?Math.round((d.rate-p)*100)/100:null;d.notes=[d.notes,`Prime when loaded (${fd(today)}): ${p.toFixed(2)}%`+(diff!==null?` — rate ${d.rate}% = prime ${diff<0?'−':'+'} ${Math.abs(diff).toFixed(2)}%`:'')].filter(Boolean).join('\n')}else miss.push('Current prime rate (set it under Settings)');
+if(d.position&&d.position!=='1st'){if(d.prior==='')miss.push('1st mortgage details (lender, balance, rate, maturity)');else if(!d.firstMaturity)miss.push('1st mortgage maturity date');}
 if(!d.lenderType)miss.push('Lender type (A, B or private)');if(!d.position)miss.push('Position');if(!d.rateType)miss.push('Rate type (fixed or variable)');if(d.rateType==='Variable'&&d.spread==='')miss.push('Spread to prime');miss.push('Commission and extra income');if(!d.lawyerName)miss.push('Lawyer details');if(!d.email)miss.push('Email');if(!d.maturity)miss.push('Maturity date');if(!d.value)miss.push('Property value');
 const dup=clients.find(c=>(d.appNo&&c.appNo===d.appNo)||(d.name&&String(c.name).toLowerCase()===d.name.toLowerCase()));
 prefill=d;editing='new';
