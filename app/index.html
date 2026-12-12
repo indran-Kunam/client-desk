@@ -265,14 +265,14 @@ $('#main').innerHTML=`<div class="two">
 <div class="card"><h2>Birthdays in the next 30 days</h2>${bds.length?`<table><thead><tr><th>Name</th><th>Phone</th><th>Birthday</th></tr></thead><tbody>${bds.map(x=>`<tr><td><a href="#" data-open="${esc(x.id)}">${esc(x.n)}</a></td><td>${esc(fp(x.p))}</td><td>${esc(fd(x.b))}${days(x.b)===0?' — today!':' — in '+days(x.b)+' days'}</td></tr>`).join('')}</tbody></table>`:'<p>No birthdays in the next 30 days.</p>'}</div></div>`}
 
 function earningsView(){
-const m=Array.from({length:12},()=>({e:0,n:0})),ys={};
-for(const c of clients){const o=calc(c);if(!o.st)continue;const y=o.st.getFullYear();ys[y]=ys[y]||{e:0,n:0};ys[y].e+=o.earned;ys[y].n++;if(y===yr){m[o.st.getMonth()].e+=o.earned;m[o.st.getMonth()].n++}}
+const m=Array.from({length:12},()=>({e:0,n:0})),ys={};let done=0;
+for(const c of clients){const o=calc(c);if(!o.st)continue;const y=o.st.getFullYear();ys[y]=ys[y]||{e:0,n:0};ys[y].e+=o.earned;ys[y].n++;if(y===yr){m[o.st.getMonth()].e+=o.earned;m[o.st.getMonth()].n++;if(o.st<=today)done+=o.earned}}
 const max=Math.max(1,...m.map(x=>x.e)),names=Array.from({length:12},(_,i)=>new Date(2000,i,1).toLocaleDateString('en-CA',{month:'short'}));
-const tot=m.reduce((s,x)=>s+x.e,0),ytd=yr===today.getFullYear()?m.slice(0,today.getMonth()+1).reduce((s,x)=>s+x.e,0):tot;
+const tot=m.reduce((s,x)=>s+x.e,0),pending=tot-done;
 $('#main').innerHTML=`<div class="two"><div class="card"><div class="yr"><button id="py" aria-label="Previous year">‹</button><b>${yr}</b><button id="ny" aria-label="Next year">›</button></div>
-<h2>${esc(money(tot)||'$0')} earned in ${yr}${yr===today.getFullYear()?` · ${esc(money(ytd)||'$0')} year to date`:''}</h2>
+<h2>${esc(money(done)||'$0')} earned in ${yr}${yr===today.getFullYear()?' so far':''}</h2>${pending>0?`<p style="margin:-4px 0 10px;color:var(--mute)">+ ${esc(money(pending))} from deals closing later · ${esc(money(tot))} expected for the year</p>`:''}
 ${m.map((x,i)=>`<div class="bar"><span>${names[i]}${x.n?' ('+x.n+')':''}</span><i style="width:${(x.e/max*100).toFixed(1)}%"></i><em>${esc(money(x.e)||'$0')}</em></div>`).join('')}
-<p class="note">Counted in the month the mortgage started. Commission plus extra income.</p></div>
+<p class="note">Counted in the month the mortgage starts (closes). Commission plus extra income. A deal counts as earned once its start date has passed.</p></div>
 <div class="card"><h2>By year</h2><table><thead><tr><th>Year</th><th>Deals</th><th>Earned</th></tr></thead><tbody>${Object.keys(ys).sort().reverse().map(y=>`<tr><td>${esc(y)}</td><td>${ys[y].n}</td><td>${esc(money(ys[y].e))}</td></tr>`).join('')||'<tr><td colspan="3">No deals yet.</td></tr>'}</tbody></table></div></div>`}
 
 function settingsView(){
