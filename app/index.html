@@ -36,16 +36,16 @@ main{padding-block:20px 48px}
 .msg{padding:24px;background:var(--panel);border:1px solid var(--rule);border-radius:8px;max-width:720px}
 .msg h2{font-size:26px;margin-bottom:10px}
 .msg p{margin:0 0 14px}
-.app{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;align-items:start}
+.app{display:grid;grid-template-columns:238px minmax(0,1fr);gap:20px;align-items:start}
 .list{background:var(--panel);border:1px solid var(--rule);border-radius:8px;overflow:hidden}
-.list .tools{padding:12px;border-bottom:1px solid var(--rule);display:grid;gap:8px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips button{min-height:34px;padding:0 12px;font-size:14px;border-color:var(--rule)}
+.list .tools{padding:10px;border-bottom:1px solid var(--rule);display:grid;gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips button{min-height:30px;padding:0 9px;font-size:13px;border-color:var(--rule)}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .rows{max-height:72vh;overflow:auto}
-.row{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--rule);border-radius:0;padding:11px 14px;min-height:58px;background:transparent}
+.row{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--rule);border-radius:0;padding:9px 10px;min-height:52px;background:transparent;font-size:14px}
 .row[aria-selected=true]{background:var(--soft);box-shadow:inset 4px 0 0 var(--brick)}
-.row small{display:block;color:var(--mute);font-size:13px}
+.row small{display:block;color:var(--mute);font-size:12px}
 .tag{font-size:13px;font-weight:600;white-space:nowrap;align-self:center}
 .t-now{color:var(--brick)}.t-soon{color:var(--amber)}.t-ok{color:var(--green)}.t-done{color:var(--mute)}
 .prof{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:22px}
@@ -231,7 +231,7 @@ const ql=q.toLowerCase().trim(),qd=dig(q);
 let rows=clients.map(c=>({c,o:calc(c)})).filter(({c,o})=>(!ql||[c.name,c.coName,c.address,c.lender,c.email,c.coEmail,c.appNo].some(x=>String(x||'').toLowerCase().includes(ql))||(qd.length>=3&&[c.phone,c.coPhone].some(p=>dig(p).includes(qd))))&&(filt==='all'||(filt==='call'&&(o.alert==='now'||o.alert==='soon'))||(filt==='bday'&&[o.nb,o.cnb].some(b=>b&&days(b)<=30))));
 const rank={now:0,soon:1,ok:2,'':3,done:4};
 rows.sort((a,b)=>rank[a.o.alert]-rank[b.o.alert]||(a.o.dCall??1e9)-(b.o.dCall??1e9)||String(a.c.name).localeCompare(b.c.name));
-return `<div class="tools"><input id="q" type="search" placeholder="Name or phone, e.g. 416-889-8944" value="${esc(q)}" aria-label="Search clients">
+return `<div class="tools"><input id="q" type="search" placeholder="Name or phone" value="${esc(q)}" aria-label="Search clients">
 <div class="chips">${[['all','All'],['call','Calls due'],['bday','Birthdays']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${filt===k}">${l}</button>`).join('')}</div></div>
 <div class="rows" role="listbox" aria-label="Clients">${rows.length?rows.map(({c,o})=>`<button class="row" role="option" data-id="${esc(c.id)}" aria-selected="${c.id===sel}"><span><b>${esc(c.name||'Unnamed')}</b><small>${esc([c.phone&&fp(c.phone),c.lender,o.mat&&'matures '+fd(o.mat)].filter(Boolean).join(' · '))}</small></span>${tag(o.alert,o.dCall)}</button>`).join(''):`<p style="padding:14px;color:var(--mute)">${clients.length?'No clients match.':'No clients yet. Use “Load application”, “+ Add client”, or import a CSV under Settings.'}</p>`}</div>`}
 
