@@ -205,7 +205,7 @@ let now=0,soon=0,bd=0,mon=0,ytd=0;
 for(const c of clients){const o=calc(c);if(o.alert==='now')now++;if(o.alert==='soon')soon++;
 for(const b of[o.nb,o.cnb])if(b&&days(b)<=7)bd++;
 if(o.st&&o.st.getFullYear()===today.getFullYear()&&o.st<=today){ytd+=o.earned;if(o.st.getMonth()===today.getMonth())mon+=o.earned}}
-const v=[[now,'Call now'],[soon,'Calls due in 30 days'],[bd,'Birthdays in 7 days'],[money(mon)||'$0','Earned this month'],[money(ytd)||'$0','Earned year to date']];
+const v=[[now,'Call now'],[soon,'Calls due in 30 days'],[bd,'Birthdays in 7 days']];
 $('#stats').innerHTML=v.map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${s}</span></div>`).join('')}
 
 function listHTML(){
