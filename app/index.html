@@ -63,6 +63,9 @@ dt,dd{margin:0;padding:7px 0;border-bottom:1px solid var(--rule);font-size:15px}
 dt{color:var(--mute)}
 dd{overflow-wrap:anywhere}
 .back{display:none;margin-bottom:12px}
+.ptabs{display:flex;gap:4px;margin-top:16px;border-bottom:2px solid var(--ink)}
+.ptabs button{border:0;border-radius:6px 6px 0 0;min-height:42px;padding:0 18px;color:var(--mute);font-weight:600}
+.ptabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
 @media(max-width:860px){.app{grid-template-columns:1fr}.app.sel .list{display:none}.app:not(.sel) .prof{display:none}.back{display:inline-block}}
 form fieldset{border:0;border-top:2px solid var(--ink);margin:18px 0 0;padding:12px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 form legend{font-weight:700;padding-right:8px}
@@ -127,6 +130,7 @@ const fp=s=>{const d=dig(s).replace(/^1(?=\d{10}$)/,'');return d.length===10?d.s
 
 /* ---------- State ---------- */
 let dir=null,clients=[],growth=3,prime='',loaded=false,backedUpToday=false,fileStamp=0,saving=Promise.resolve();
+let ptab='contact';
 let view='clients',sel=null,editing=null,q='',filt='all',yr=new Date().getFullYear(),prefill=null,pnote='';
 const today=(()=>{const d=new Date();d.setHours(0,0,0,0);return d})();
 
@@ -231,13 +235,14 @@ return `<button class="back" id="back">← All clients</button>
 <div><span>Commission</span><b>${c.commission!==''&&c.commission!=null?esc(money(+c.commission)):'Not entered'}</b></div>
 <div><span>Total earned</span><b>${esc(money(o.earned))}</b></div>
 </div>
+<div class="ptabs" role="tablist">${[["contact","Contact"],["mortgage","Mortgage"],["lawyer","Lawyer & notes"]].map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${ptab===k}">${l}</button>`).join("")}</div>
 <div class="secs">
-<section><h3>Contact</h3><dl>${row('Phone',fp(c.phone))}${row('Email',c.email)}${row('Birthday',bdTxt(o.nb))}${row('Co-applicant',c.coName)}${row('Co-app. phone',fp(c.coPhone))}${row('Co-app. email',c.coEmail)}${row('Co-app. birthday',bdTxt(o.cnb))}${row('Status',c.status)}${row('Last contact',fd(pd(c.lastContact)))}</dl></section>
-<section><h3>Mortgage</h3><dl>${row('Lender',c.lender)}${row('Lender type',c.lenderType)}${row('Position',c.position)}${row('Amount',money(c.amount))}${row('Rate',c.rate?c.rate+'%':'')}${row('Rate type',c.rateType)}${row('Spread to prime',c.spread!==''&&c.spread!=null?(+c.spread<0?'prime − ':'prime + ')+Math.abs(+c.spread).toFixed(2)+'%':'')}${row('Current rate',hasSp(c)?effRate(c).toFixed(2)+'% (prime '+(+prime).toFixed(2)+'%)':'')}${row('Term',c.termYrs?c.termYrs+' yrs':'')}${row('Amortization',c.amort?c.amort+' yrs':'Interest-only / not set')}${row('Start',fd(o.st))}${row('Maturity',fd(o.mat))}${row('Property value',money(c.value))}${row('Balance at renewal',money(o.balMat))}${row('Deal type',c.dealType)}${row('Application',c.appNo)}</dl></section>
+${ptab==="contact"?`<section><h3>Contact</h3><dl>${row('Phone',fp(c.phone))}${row('Email',c.email)}${row('Birthday',bdTxt(o.nb))}${row('Co-applicant',c.coName)}${row('Co-app. phone',fp(c.coPhone))}${row('Co-app. email',c.coEmail)}${row('Co-app. birthday',bdTxt(o.cnb))}${row('Status',c.status)}${row('Last contact',fd(pd(c.lastContact)))}</dl></section>`:""}
+${ptab==="mortgage"?`<section><h3>Mortgage</h3><dl>${row('Lender',c.lender)}${row('Lender type',c.lenderType)}${row('Position',c.position)}${row('Amount',money(c.amount))}${row('Rate',c.rate?c.rate+'%':'')}${row('Rate type',c.rateType)}${row('Spread to prime',c.spread!==''&&c.spread!=null?(+c.spread<0?'prime − ':'prime + ')+Math.abs(+c.spread).toFixed(2)+'%':'')}${row('Current rate',hasSp(c)?effRate(c).toFixed(2)+'% (prime '+(+prime).toFixed(2)+'%)':'')}${row('Term',c.termYrs?c.termYrs+' yrs':'')}${row('Amortization',c.amort?c.amort+' yrs':'Interest-only / not set')}${row('Start',fd(o.st))}${row('Maturity',fd(o.mat))}${row('Property value',money(c.value))}${row('Balance at renewal',money(o.balMat))}${row('Deal type',c.dealType)}${row('Application',c.appNo)}</dl></section>
 ${c.position&&c.position!=='1st'||c.firstLender||c.prior?`<section><h3>1st mortgage (ahead)</h3><dl>${row('Lender',c.firstLender)}${row('Balance',money(c.prior))}${row('Rate',c.firstRate?c.firstRate+'%':'')}${row('Rate type',c.firstRateType)}${row('Monthly payment',money(c.firstPayment))}${row('Maturity',fd(o.fmat))}${row('Renewal call',o.fCallBy?fd(o.fCallBy)+(o.fdCall<=0?' — call now':o.fdCall<=90?' — in '+o.fdCall+' days':''):'')}${row('Combined balance',c.amount&&c.prior?money(+c.amount + +c.prior):'')}</dl>${!c.prior?'<p class="note">Add the 1st mortgage balance to get the combined LTV.</p>':''}</section>`:''}
-<section><h3>Lawyer</h3><dl>${row('Name',c.lawyerName)}${row('Firm',c.lawyerFirm)}${row('Phone',fp(c.lawyerPhone))}${row('Email',c.lawyerEmail)}</dl>
-<h3 style="margin-top:12px">Commission</h3><dl>${row('Commission',money(c.commission))}${row('Extra income',money(c.extra))}${row('Extra source',c.extraSource)}</dl></section>
-<section><h3>Notes</h3><p style="white-space:pre-wrap;margin:8px 0">${esc(c.notes||'—')}</p></section>
+<section><h3>Commission</h3><dl>${row('Commission',money(c.commission))}${row('Extra income',money(c.extra))}${row('Extra source',c.extraSource)}</dl></section>`:""}
+${ptab==="lawyer"?`<section><h3>Lawyer</h3><dl>${row('Name',c.lawyerName)}${row('Firm',c.lawyerFirm)}${row('Phone',fp(c.lawyerPhone))}${row('Email',c.lawyerEmail)}</dl></section>
+<section><h3>Notes</h3><p style="white-space:pre-wrap;margin:8px 0">${esc(c.notes||'—')}</p></section>`:""}
 </div>
 <p class="note">LTV estimates assume regular payments, Canadian semi-annual compounding and ${esc(growth)}% yearly home value growth. Check against the lender's statement before quoting.</p>`}
 
@@ -375,6 +380,7 @@ if(t.id==='loadBtn'){$('#appFile').click();return}
 if(t.dataset.open){e.preventDefault();view='clients';sel=t.dataset.open;editing=null;render();return}
 if(t.dataset.id){sel=t.dataset.id;editing=null;render();return}
 if(t.dataset.f){filt=t.dataset.f;render();return}
+if(t.dataset.tab){ptab=t.dataset.tab;render();return}
 if(t.id==='back'){sel=null;render();return}
 if(t.id==='edit'){editing=sel;render();return}
 if(t.id==='cancel'){editing=null;prefill=null;pnote='';render();return}
