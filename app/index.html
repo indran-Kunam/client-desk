@@ -108,7 +108,15 @@ main{padding-block:12px 40px}.prof{padding:14px}.app{gap:12px}
 .ptabs{overflow-x:auto}.ptabs button{flex:none;padding:0 12px;min-height:38px}
 .keys{grid-template-columns:repeat(3,minmax(0,1fr))}dl{grid-template-columns:minmax(0,8em) minmax(0,1fr)}
 .secs{grid-template-columns:1fr}.two{grid-template-columns:1fr}.card{padding:14px}.msg{padding:16px}
-.rows{max-height:none}input,select,textarea{font-size:16px}}
+.rows{max-height:none}input,select,textarea{font-size:16px}
+.card h2{font-size:18px}.rt thead{display:none}.rt,.rt tbody{display:block}
+.rt tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.rt td{display:block;border:0;padding:0;font-size:14px;min-width:0}.rt td:nth-child(1){grid-column:1;grid-row:1;font-weight:600;font-size:15px}
+.rt td a[href^="tel:"]{color:var(--brick);font-weight:600;text-decoration:none}
+.rcall td:nth-child(2){grid-column:1;grid-row:2}.rcall td:nth-child(3){grid-column:1;grid-row:3;color:var(--mute);font-size:13px}
+.rcall td:nth-child(4){grid-column:2;grid-row:2;text-align:right}.rcall td:nth-child(4)::before{content:"Call by ";color:var(--mute);font-size:12px}
+.rcall td:nth-child(5){grid-column:2;grid-row:1;text-align:right}
+.rbday td:nth-child(2){grid-column:1;grid-row:2}.rbday td:nth-child(3){grid-column:2;grid-row:1/3;text-align:right;align-self:center}}
 </style>
 </head>
 <body>
@@ -334,8 +342,8 @@ if(o.fCallBy&&c.status!=='Lost'&&o.fdCall<=90)calls.push({c,o,d:o.fdCall,cb:o.fC
 for(const[b,n,p]of[[o.nb,c.name,c.phone],[o.cnb,c.coName,c.coPhone]])if(b&&days(b)<=30)bds.push({b,n,p,id:c.id})}
 calls.sort((a,b)=>a.d-b.d);bds.sort((a,b)=>a.b-b.b);
 $('#main').innerHTML=`<div class="two">
-<div class="card"><h2>Renewal calls in the next 90 days</h2>${calls.length?`<table><thead><tr><th>Client</th><th>Phone</th><th>Which</th><th>Call by</th><th>When</th></tr></thead><tbody>${calls.map(({c,d,cb,what,a})=>`<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.name)}</a></td><td>${esc(fp(c.phone))}</td><td>${esc(what)}</td><td>${esc(fd(cb))}</td><td>${tag(a||(d<=0?'now':d<=30?'soon':'ok'),d)}</td></tr>`).join('')}</tbody></table>`:'<p>No renewal calls due in the next 90 days.</p>'}</div>
-<div class="card"><h2>Birthdays in the next 30 days</h2>${bds.length?`<table><thead><tr><th>Name</th><th>Phone</th><th>Birthday</th></tr></thead><tbody>${bds.map(x=>`<tr><td><a href="#" data-open="${esc(x.id)}">${esc(x.n)}</a></td><td>${esc(fp(x.p))}</td><td>${esc(fd(x.b))}${days(x.b)===0?' — today!':' — in '+days(x.b)+' days'}</td></tr>`).join('')}</tbody></table>`:'<p>No birthdays in the next 30 days.</p>'}</div></div>`}
+<div class="card"><h2>Renewal calls in the next 90 days</h2>${calls.length?`<table class="rt rcall"><thead><tr><th>Client</th><th>Phone</th><th>Which</th><th>Call by</th><th>When</th></tr></thead><tbody>${calls.map(({c,d,cb,what,a})=>`<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.name)}</a></td><td>${c.phone?`<a href="tel:${dig(c.phone)}">${esc(fp(c.phone))}</a>`:''}</td><td>${esc(what)}</td><td>${esc(fd(cb))}</td><td>${tag(a||(d<=0?'now':d<=30?'soon':'ok'),d)}</td></tr>`).join('')}</tbody></table>`:'<p>No renewal calls due in the next 90 days.</p>'}</div>
+<div class="card"><h2>Birthdays in the next 30 days</h2>${bds.length?`<table class="rt rbday"><thead><tr><th>Name</th><th>Phone</th><th>Birthday</th></tr></thead><tbody>${bds.map(x=>`<tr><td><a href="#" data-open="${esc(x.id)}">${esc(x.n)}</a></td><td>${x.p?`<a href="tel:${dig(x.p)}">${esc(fp(x.p))}</a>`:''}</td><td>${esc(fd(x.b))}${days(x.b)===0?' — today!':' — in '+days(x.b)+' days'}</td></tr>`).join('')}</tbody></table>`:'<p>No birthdays in the next 30 days.</p>'}</div></div>`}
 
 function earningsView(){
 const m=Array.from({length:12},()=>({e:0,n:0})),ys={};let done=0;
