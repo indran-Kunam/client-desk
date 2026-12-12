@@ -99,7 +99,7 @@ th{font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(
 <header class="top"><div class="wrap">
 <h1>Client Desk</h1>
 <nav id="nav"><button data-v="clients" aria-current="page">Clients</button><button data-v="reminders">Reminders</button><button data-v="earnings">Earnings</button><button data-v="settings">Settings</button></nav>
-<span class="saved" id="saved"></span>
+<span class="saved" id="saved"></span><button id="lockBtn" class="outline" hidden>Lock</button>
 <button id="loadBtn" class="outline">Load application</button><input type="file" id="appFile" accept="application/pdf,.pdf" hidden>
 <input type="file" id="csvFile" accept=".csv,text/csv" hidden>
 <button class="pri" id="addBtn">+ Add client</button>
@@ -133,6 +133,18 @@ const fp=s=>{const d=dig(s).replace(/^1(?=\d{10}$)/,'');return d.length===10?d.s
 /* ---------- State ---------- */
 let dir=null,clients=[],growth=3,prime='',loaded=false,backedUpToday=false,fileStamp=0,saving=Promise.resolve();
 let ptab='contact';
+let pw=null,unlocked=true,lockTimer=null;
+const LOCK_MIN=15,PBKDF2_ITER=310000;
+const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u))),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function pwHash(pass,salt,iter){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveBits']);
+return b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},k,256))}
+async function checkPw(pass){return !!pw&&await pwHash(pass,unb64(pw.salt),pw.iter)===pw.hash}
+async function makePw(pass){const salt=crypto.getRandomValues(new Uint8Array(16));return{salt:b64(salt),iter:PBKDF2_ITER,hash:await pwHash(pass,salt,PBKDF2_ITER)}}
+const locked=()=>!!pw&&!unlocked;
+const isComm=k=>FIELDS.some(f=>f[1]===k&&f[0]==='Commission');
+function touch(){if(!pw||!unlocked)return;clearTimeout(lockTimer);lockTimer=setTimeout(()=>{unlocked=false;render()},LOCK_MIN*60000)}
+function lockHTML(what){return `<div class="msg"><h2>${what} is password protected</h2><form id="unlockForm"><label style="display:grid;gap:4px;font-size:14px;color:var(--mute)">Password<input type="password" name="pass" autocomplete="current-password" autofocus></label><p class="err" id="uerr"></p><div class="btns"><button class="pri" type="submit">Unlock</button></div></form><p class="note">It locks again when Client Desk is closed, when you click Lock, or after ${LOCK_MIN} minutes without use.</p></div>`}
+
 let view='clients',sel=null,editing=null,q='',filt='all',yr=new Date().getFullYear(),prefill=null,pnote='';
 const today=(()=>{const d=new Date();d.setHours(0,0,0,0);return d})();
 
@@ -180,7 +192,7 @@ async function writeFile(name,text,to=dir){const fh=await to.getFileHandle(name,
 async function loadData(){
 const f=await readFile(DATA_FILE);let d={version:1,settings:{growth:3,prime:''},clients:[]};
 if(f){const txt=await f.text();if(txt.trim()){try{d=JSON.parse(txt)}catch(e){showMsg(`<h2>Your data file could not be read</h2><p>${esc(DATA_FILE)} in the folder “${esc(dir.name)}” is damaged. Nothing was changed. Restore the newest file from its “${BACKUP_DIR}” folder (rename it to ${esc(DATA_FILE)}), then reopen Client Desk.</p><div class="btns"><button id="pickFolder">Choose another folder</button></div>`);return}}fileStamp=f.lastModified}
-clients=Array.isArray(d.clients)?d.clients:[];growth=typeof d.settings?.growth==='number'?d.settings.growth:3;prime=typeof d.settings?.prime==='number'?d.settings.prime:'';
+clients=Array.isArray(d.clients)?d.clients:[];growth=typeof d.settings?.growth==='number'?d.settings.growth:3;prime=typeof d.settings?.prime==='number'?d.settings.prime:'';pw=d.settings?.pw&&d.settings.pw.hash?d.settings.pw:null;unlocked=!pw;
 loaded=true;if(!f)await saveData();render();setSaved('Data folder: '+dir.name)}
 
 async function backup(){
@@ -196,7 +208,7 @@ saving=saving.then(async()=>{
 const cur=await readFile(DATA_FILE);
 if(cur&&fileStamp&&cur.lastModified!==fileStamp){throw new Error('changed')}
 await backup();
-const fh=await writeFile(DATA_FILE,JSON.stringify({version:1,app:'Client Desk',savedAt:new Date().toISOString(),settings:{growth,prime},clients},null,1));
+const fh=await writeFile(DATA_FILE,JSON.stringify({version:1,app:'Client Desk',savedAt:new Date().toISOString(),settings:{growth,prime,pw},clients},null,1));
 fileStamp=(await fh.getFile()).lastModified;setSaved('Saved to '+dir.name+' · '+new Date().toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}))});
 return saving.catch(async e=>{saving=Promise.resolve();
 if(e.message==='changed'){alertBox('The data file was changed by another window or computer. Reloading it now: check your last change and save it again.');await loadData()}
@@ -241,7 +253,7 @@ ${ptab==="contact"?`<section><h3>Contact</h3><dl>${row('Phone',fp(c.phone))}${ro
 ${ptab==="mortgage"?`<section><h3>Mortgage</h3><dl>${row('Lender',c.lender)}${row('Lender type',c.lenderType)}${row('Position',c.position)}${row('Amount',money(c.amount))}${row('Rate',c.rate?c.rate+'%':'')}${row('Rate type',c.rateType)}${row('Spread to prime',c.spread!==''&&c.spread!=null?(+c.spread<0?'prime − ':'prime + ')+Math.abs(+c.spread).toFixed(2)+'%':'')}${row('Current rate',hasSp(c)?effRate(c).toFixed(2)+'% (prime '+(+prime).toFixed(2)+'%)':'')}${row('Deal type',c.dealType)}</dl></section>
 <section><h3>Term and property</h3><dl>${row('Term',c.termYrs?c.termYrs+' yrs':'')}${row('Amortization',c.amort?c.amort+' yrs':'Interest-only / not set')}${row('Start',fd(o.st))}${row('Maturity',fd(o.mat))}${row('Property value',money(c.value))}${row('Balance at renewal',money(o.balMat))}${row('Application',c.appNo)}</dl></section>
 ${c.position&&c.position!=='1st'||c.firstLender||c.prior?`<section><h3>1st mortgage (ahead)</h3><dl>${row('Lender',c.firstLender)}${row('Balance',money(c.prior))}${row('Rate',c.firstRate?c.firstRate+'%':'')}${row('Rate type',c.firstRateType)}${row('Monthly payment',money(c.firstPayment))}${row('Maturity',fd(o.fmat))}${row('Renewal call',o.fCallBy?fd(o.fCallBy)+(o.fdCall<=0?' — call now':o.fdCall<=90?' — in '+o.fdCall+' days':''):'')}${row('Combined balance',c.amount&&c.prior?money(+c.amount + +c.prior):'')}</dl>${!c.prior?'<p class="note">Add the 1st mortgage balance to get the combined LTV.</p>':''}</section>`:''}`:""}
-${ptab==="commission"?`<section><h3>Commission</h3><dl>${row('Commission',money(c.commission))}${row('Extra income',money(c.extra))}${row('Extra source',c.extraSource)}<dt><b>Total</b></dt><dd><b>${esc(money(o.earned)||'$0')}</b></dd></dl></section>`:""}
+${ptab==="commission"&&locked()?`<section style="grid-column:1/-1">${lockHTML('Commission')}</section>`:''}${ptab==="commission"&&!locked()?`<section><h3>Commission</h3><dl>${row('Commission',money(c.commission))}${row('Extra income',money(c.extra))}${row('Extra source',c.extraSource)}<dt><b>Total</b></dt><dd><b>${esc(money(o.earned)||'$0')}</b></dd></dl></section>`:""}
 ${ptab==="lawyer"?`<section><h3>Lawyer</h3><dl>${row('Name',c.lawyerName)}${row('Firm',c.lawyerFirm)}${row('Phone',fp(c.lawyerPhone))}${row('Email',c.lawyerEmail)}</dl></section>
 <section><h3>Notes</h3><p style="white-space:pre-wrap;margin:8px 0">${esc(c.notes||'—')}</p></section>`:""}
 </div>
@@ -251,7 +263,7 @@ function formHTML(){
 const c=editing==='new'?(prefill||{status:'Active',lastContact:iso(today)}):clients.find(x=>x.id===editing)||{};
 const groups=[...new Set(FIELDS.map(f=>f[0]))];
 return `<form id="form" novalidate><div class="ph"><h2>${editing==='new'?'New client':'Edit '+esc(c.name||'client')}</h2></div>${editing==='new'&&pnote?pnote:''}
-${groups.map(g=>`<fieldset><legend>${g}</legend>${FIELDS.filter(f=>f[0]===g).map(([,k,l,t,x])=>{const v=c[k]??'';
+${groups.filter(g=>!(g==='Commission'&&locked())).map(g=>`<fieldset><legend>${g}</legend>${FIELDS.filter(f=>f[0]===g).map(([,k,l,t,x])=>{const v=c[k]??'';
 if(t==='select')return `<label>${l}<select name="${k}"><option value=""></option>${x.map(op=>`<option${op===v?' selected':''}>${esc(op)}</option>`).join('')}</select></label>`;
 if(t==='textarea')return `<label class="wide">${l}<textarea name="${k}" rows="4">${esc(v)}</textarea></label>`;
 return `<label${x==='wide'?' class="wide"':''}>${l}<input name="${k}" type="${t}" ${t==='number'?'step="any" inputmode="decimal"':''} value="${esc(v)}"></label>`}).join('')}</fieldset>`).join('')}
@@ -286,6 +298,8 @@ $('#main').innerHTML=`<div class="two">
 <div class="card"><h2>Data folder</h2><p style="margin:0">Your clients are saved in <b>${esc(DATA_FILE)}</b> inside the folder <b>${esc(dir?.name||'')}</b>. A dated copy goes into its “${BACKUP_DIR}” folder once a day (the last ${KEEP_BACKUPS} are kept).</p>
 <div class="btns"><button id="pickFolder">Change data folder</button></div>
 <p class="note">Choosing a different folder opens (or starts) the data file in that folder. To move your data, copy ${esc(DATA_FILE)} into the new folder first.</p></div>
+<div class="card"><h2>Password for Earnings and Commission</h2>${pw?`<p style="margin:0">A password is set. Earnings and each client's Commission tab ask for it.</p>${locked()?'<p class="note">Unlock Earnings or a Commission tab first to change or remove the password.</p>':`<form id="pwForm"><label>New password<input type="password" name="p1" autocomplete="new-password"></label><label>Type it again<input type="password" name="p2" autocomplete="new-password"></label><p class="err" id="pwerr"></p><div class="btns"><button type="submit">Change password</button><button type="button" class="danger" id="pwRemove">Remove password</button></div></form>`}`:`<p style="margin:0">Set a password to hide Earnings and each client's Commission tab.</p><form id="pwForm"><label>New password<input type="password" name="p1" autocomplete="new-password"></label><label>Type it again<input type="password" name="p2" autocomplete="new-password"></label><p class="err" id="pwerr"></p><div class="btns"><button class="pri" type="submit">Set password</button></div></form>`}
+<p class="note">Only a scrambled fingerprint of the password is stored, never the password itself. There's no way to recover a forgotten password, so keep it somewhere safe.</p></div>
 <div class="card"><h2>Rates</h2>
 <label>Current prime rate (%) — used for variable-rate clients and added to the notes of loaded applications<input id="prime" type="number" step="0.01" inputmode="decimal" value="${esc(prime)}"></label>
 <label>Home value growth per year, for future LTV (%)<input id="grow" type="number" step="0.1" inputmode="decimal" value="${esc(growth)}"></label></div>
@@ -296,13 +310,15 @@ $('#main').innerHTML=`<div class="two">
 function render(){
 document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===view?'page':'false'));
 if(!loaded)return;stats();
+const lb=$('#lockBtn');if(lb)lb.hidden=!(pw&&unlocked);
+if(view==='earnings'&&locked()){$('#main').innerHTML=lockHTML('Earnings');return}
 ({clients:clientsView,reminders:remindersView,earnings:earningsView,settings:settingsView})[view]()}
 function showMsg(html){$('#main').innerHTML=`<div class="msg">${html}</div>`}
 
 /* ---------- CSV ---------- */
 const cell=v=>{const s=String(v??'');return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
-function toCSV(){const head=FIELDS.map(f=>f[2]).concat(['Renewal call date','Current LTV','Future LTV','Total earned']);
-return '﻿'+[head.map(cell).join(',')].concat(clients.map(c=>{const o=calc(c);return FIELDS.map(f=>c[f[1]]).concat([o.callBy?iso(o.callBy):'',o.cur!=null?(o.cur*100).toFixed(1)+'%':'',o.fut!=null?(o.fut*100).toFixed(1)+'%':'',o.earned]).map(cell).join(',')})).join('\r\n')}
+function toCSV(){const L=locked(),F=FIELDS.filter(f=>!(L&&f[0]==='Commission')),head=F.map(f=>f[2]).concat(['Renewal call date','Current LTV','Future LTV'],L?[]:['Total earned']);
+return '﻿'+[head.map(cell).join(',')].concat(clients.map(c=>{const o=calc(c);return F.map(f=>c[f[1]]).concat([o.callBy?iso(o.callBy):'',o.cur!=null?(o.cur*100).toFixed(1)+'%':'',o.fut!=null?(o.fut*100).toFixed(1)+'%':''],L?[]:[o.earned]).map(cell).join(',')})).join('\r\n')}
 function parseCSV(t){const rows=[];let r=[],f='',i=0,qt=false;t=t.replace(/^﻿/,'');
 for(;i<t.length;i++){const ch=t[i];if(qt){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++}else qt=false}else f+=ch}
 else if(ch==='"')qt=true;else if(ch===','){r.push(f);f=''}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;r.push(f);rows.push(r);r=[];f=''}else f+=ch}
@@ -372,6 +388,8 @@ commission:'',extra:'',extraSource:'',notes:m(/Product:\s*([^\n]+)/,M)}}
 document.addEventListener('click',async e=>{
 const t=e.target.closest('button,a');if(!t)return;
 try{
+if(t.id==='lockBtn'){unlocked=false;clearTimeout(lockTimer);render();return}
+if(t.id==='pwRemove'){if(t.dataset.sure){pw=null;unlocked=true;await saveData();render()}else{t.dataset.sure=1;t.textContent='Click again to remove'}return}
 if(t.id==='pickFolder'){await chooseFolder();return}
 if(t.id==='reopen'){await reopenFolder();return}
 if(!loaded)return;
@@ -391,6 +409,7 @@ if(t.id==='importCsv'){$('#csvFile').click();return}
 if(t.id==='del'){if(t.dataset.sure){clients=clients.filter(c=>c.id!==editing);await saveData();sel=null;editing=null;render()}else{t.dataset.sure=1;t.textContent='Click again to delete for good'}}
 }catch(x){if(x&&x.name==='AbortError')return;console.error(x)}
 });
+document.addEventListener('pointerdown',touch);document.addEventListener('keydown',touch);
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const p=e.target.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)}});
 document.addEventListener('change',async e=>{
 const t=e.target;
@@ -411,8 +430,13 @@ pnote=`<div class="banner"><b>Filled from application ${esc(d.appNo||file.name)}
 render()}catch(x){if(box)box.innerHTML=`<div class="banner"><b>Couldn't read that file.</b> ${x&&x.message==='notvel'?'It doesn\'t look like a Velocity mortgage application.':'Make sure it is a Velocity application PDF (not a scan) and try again.'} You can still use + Add client.</div>`}}
 });
 document.addEventListener('submit',async e=>{
+if(e.target.id==='unlockForm'){e.preventDefault();const v=e.target.pass.value;if(await checkPw(v)){unlocked=true;touch();render()}else{$('#uerr').textContent='Wrong password. Try again.';e.target.pass.select()}return}
+if(e.target.id==='pwForm'){e.preventDefault();const a=e.target.p1.value,b=e.target.p2.value,er=$('#pwerr');
+if(a.length<6){er.textContent='Use at least 6 characters.';return}if(a!==b){er.textContent='The two passwords don\'t match.';return}
+const prev=pw;pw=await makePw(a);unlocked=true;try{await saveData();touch();render();const n=$('#pwerr');if(n){n.style.color='var(--green)';n.textContent='Password saved.'}}catch(x){pw=prev}return}
 if(e.target.id!=='form')return;e.preventDefault();const f=e.target,d={};
-for(const[,k]of FIELDS){let v=f[k].value.trim();d[k]=NUM.has(k)?(v===''?'':+v):v}
+const old=editing==='new'?{}:(clients.find(x=>x.id===editing)||{});
+for(const[,k]of FIELDS){if(!f[k]){d[k]=old[k]??'';continue}let v=f[k].value.trim();d[k]=NUM.has(k)?(v===''?'':+v):v}
 for(const k of['phone','coPhone','lawyerPhone'])d[k]=fp(d[k]);
 if(!d.name){$('#ferr').textContent='Enter a client name.';f.name.focus();return}
 const id=editing==='new'?newId():editing;d.id=id;

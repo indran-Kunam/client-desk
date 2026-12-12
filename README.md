@@ -39,6 +39,7 @@ The data file holds client personal information. Keep the data folder on a drive
 - **Clients**: search by name, address, lender or phone (any format, e.g. `416-889-8944`). Clients who need a call are at the top.
 - **Reminders**: renewal calls due in the next 90 days, and birthdays (including co-applicants) in the next 30 days.
 - **Earnings**: commission + extra income by month (counted in the month the mortgage started), year to date, and by year.
+- **Password**: under **Settings**, set a password to lock **Earnings** and each client's **Commission** tab. Only a salted PBKDF2-SHA256 fingerprint is stored in the data file, never the password. It locks on close, with **Lock**, or after 15 idle minutes. While locked, CSV export leaves out commission columns and editing a client keeps their commission unchanged. A forgotten password can't be recovered; removing the `pw` entry from `settings` in `ClientDesk-data.json` turns the lock off. Note: this hides commission in the app; the numbers themselves are still plain text inside the data file, so keep the folder on an encrypted drive.
 - **Settings**: change the data folder, set the **current prime rate** (update it whenever banks change prime) and home-value growth, and import/export CSV.
 
 Moving from the online Client Desk: there, open **Earnings → Backup → Download all clients**, then here use **Settings → Import from CSV**.
