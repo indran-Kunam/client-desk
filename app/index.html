@@ -234,8 +234,6 @@ return `<button class="back" id="back">← All clients</button>
 <div><span>Renewal call</span><b>${o.callBy?esc(fd(o.callBy)):'–'}</b>${tag(o.alert,o.dCall)}</div>
 <div><span>Current LTV</span><b>${pct(o.cur)}</b></div>
 <div><span>Future LTV</span><b>${pct(o.fut)}</b></div>
-<div><span>Commission</span><b>${c.commission!==''&&c.commission!=null?esc(money(+c.commission)):'Not entered'}</b></div>
-<div><span>Total earned</span><b>${esc(money(o.earned))}</b></div>
 </div>
 <div class="ptabs" role="tablist">${[["contact","Contact"],["mortgage","Mortgage"],["commission","Commission"],["lawyer","Lawyer & notes"]].map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${ptab===k}">${l}</button>`).join("")}</div>
 <div class="secs">
@@ -243,7 +241,7 @@ ${ptab==="contact"?`<section><h3>Contact</h3><dl>${row('Phone',fp(c.phone))}${ro
 ${ptab==="mortgage"?`<section><h3>Mortgage</h3><dl>${row('Lender',c.lender)}${row('Lender type',c.lenderType)}${row('Position',c.position)}${row('Amount',money(c.amount))}${row('Rate',c.rate?c.rate+'%':'')}${row('Rate type',c.rateType)}${row('Spread to prime',c.spread!==''&&c.spread!=null?(+c.spread<0?'prime − ':'prime + ')+Math.abs(+c.spread).toFixed(2)+'%':'')}${row('Current rate',hasSp(c)?effRate(c).toFixed(2)+'% (prime '+(+prime).toFixed(2)+'%)':'')}${row('Deal type',c.dealType)}</dl></section>
 <section><h3>Term and property</h3><dl>${row('Term',c.termYrs?c.termYrs+' yrs':'')}${row('Amortization',c.amort?c.amort+' yrs':'Interest-only / not set')}${row('Start',fd(o.st))}${row('Maturity',fd(o.mat))}${row('Property value',money(c.value))}${row('Balance at renewal',money(o.balMat))}${row('Application',c.appNo)}</dl></section>
 ${c.position&&c.position!=='1st'||c.firstLender||c.prior?`<section><h3>1st mortgage (ahead)</h3><dl>${row('Lender',c.firstLender)}${row('Balance',money(c.prior))}${row('Rate',c.firstRate?c.firstRate+'%':'')}${row('Rate type',c.firstRateType)}${row('Monthly payment',money(c.firstPayment))}${row('Maturity',fd(o.fmat))}${row('Renewal call',o.fCallBy?fd(o.fCallBy)+(o.fdCall<=0?' — call now':o.fdCall<=90?' — in '+o.fdCall+' days':''):'')}${row('Combined balance',c.amount&&c.prior?money(+c.amount + +c.prior):'')}</dl>${!c.prior?'<p class="note">Add the 1st mortgage balance to get the combined LTV.</p>':''}</section>`:''}`:""}
-${ptab==="commission"?`<section><h3>Commission</h3><dl>${row('Commission',money(c.commission))}${row('Extra income',money(c.extra))}${row('Extra source',c.extraSource)}</dl></section>`:""}
+${ptab==="commission"?`<section><h3>Commission</h3><dl>${row('Commission',money(c.commission))}${row('Extra income',money(c.extra))}${row('Extra source',c.extraSource)}<dt><b>Total</b></dt><dd><b>${esc(money(o.earned)||'$0')}</b></dd></dl></section>`:""}
 ${ptab==="lawyer"?`<section><h3>Lawyer</h3><dl>${row('Name',c.lawyerName)}${row('Firm',c.lawyerFirm)}${row('Phone',fp(c.lawyerPhone))}${row('Email',c.lawyerEmail)}</dl></section>
 <section><h3>Notes</h3><p style="white-space:pre-wrap;margin:8px 0">${esc(c.notes||'—')}</p></section>`:""}
 </div>
