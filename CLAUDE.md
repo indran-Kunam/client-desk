@@ -1,0 +1,26 @@
+# Client Desk — notes for Claude
+
+Owner: Indran Kunaratnam, Ontario mortgage agent (Level 2, Lendsimpl). Plain-language answers, step-by-step Windows instructions; he is not a developer.
+
+## What this is
+An offline Windows mortgage-client CRM. One file does everything: `app/index.html` (HTML + CSS + JS, no build step, no framework). It runs in a Microsoft Edge app window (`msedge --app=file:///…/app/index.html`) via `Client Desk.bat` or the shortcuts made by `Install.bat` → `Install-Shortcuts.ps1`.
+
+## Hard rules
+- **Never put client data in this repo.** Data lives only in the folder the user picks (File System Access API). `.gitignore` blocks `ClientDesk-data.json`, `backups/`, `exports/`, `*.csv`, `*.pdf`. Never commit sample real client names, phones or amounts.
+- Commission and earnings stay behind the password lock. The password is stored only as a PBKDF2-SHA256 hash (`settings.pw = {salt, iter, hash}`), never in plain text.
+- Keep the UI compact (he asked for: slim 40px summary bar with no earnings in it, 238px client list, small profile header, tabs instead of scrolling).
+- After a change: test in headless Chromium (override `window.showDirectoryPicker` to return `navigator.storage.getDirectory()` and serve `app/` on localhost), commit, push to `main`, and give him a fresh ZIP of the repo (excluding `.git`). Updating = extract over the same program folder, "Replace the files". Install.bat only needs re-running if the folder moves.
+
+## Map of app/index.html (search for these names)
+- `FIELDS` — every client field `[group, key, label, type, options|'wide']`. Form, profile, CSV import/export all follow it. Groups: Client, Mortgage, `1st mortgage (for 2nd / 3rd position)`, Lawyer, Commission, Notes. `prior` is the 1st-mortgage balance (old CSV label "Prior mortgage balance ($)" still imports).
+- Storage: `chooseFolder`, `reopenFolder`, `loadData`, `saveData`, `backup` (one dated copy per day in `backups/`, keep 60), conflict check via file `lastModified`. Data file shape: `{version:1, settings:{growth, prime, pw}, clients:[…]}`.
+- Maths: `calc(c)` → renewal call date (maturity − 3 months), alert (`now`/`soon`/`called`/`ok`/`done`; status Contacted → `called`, Renewed/Lost → `done`), birthdays incl. co-applicant, balances with Canadian semi-annual compounding (`bal`), current/future LTV including the 1st mortgage, 1st-mortgage call date, `earned` = commission + extra. Variable rate = prime (Settings) + `spread` (`effRate`).
+- Views: `stats` (bar: Call now, Calls due 30d, Birthdays 7d), `listHTML`, `profHTML` (tabs `ptab`: contact / mortgage / commission / lawyer), `formHTML`, `remindersView` (renewal calls ≤90 days incl. 1st mortgages; birthdays ≤30 days), `earningsView` (by start/closing month; only past start dates count as earned), `settingsView` (data folder, password, prime, growth, CSV).
+- Password lock: `pw`, `unlocked`, `locked()`, `pwHash`, `checkPw`, `makePw`, `lockHTML`, auto-lock after `LOCK_MIN` (15) idle minutes; locked edits keep commission; locked CSV export drops commission columns.
+- Velocity application reader: `pdfText` (bundled pdf.js 3.11.174 in `app/lib/`, joins text items by x-gap) and `parseApp` (sections "Applicant Details:", "Subject Property:", "Mortgage Request:", "Existing Mortgages" for 2nd-position 1st mortgage; "Variable to Prime"; "Net Rate"). Tested on a real 1st-position Velocity app; the 2nd-mortgage "Existing Mortgages" parsing was only tested on a synthetic sample — ask for a real file if it misses.
+- `Mark as called` button (`#called`) sets status Contacted + lastContact today.
+
+## Related
+- Online version (older, in Claude): artifact "Client desk" — no longer the main app.
+- Gmail indran@kulexlive.com is connected in Claude; birthday emails were discussed (button or morning Gmail drafts) but not built. Never send email without his OK.
+- Open question from him: "earnings are wrong" — not yet pinned down (by closing month vs. paid date?).
