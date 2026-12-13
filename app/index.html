@@ -450,6 +450,32 @@ appNo:m(/Application No\.?\s*([A-Z0-9-]+)/),address:m(/Subject Property:[ \t]*\n
 lawyerName:m(/(?:Solicitor|Lawyer)(?: Name)?:\s*([^\n]+)/),lawyerFirm:m(/(?:Law Firm|Firm Name|Firm):\s*([^\n]+)/),lawyerPhone:'',lawyerEmail:'',
 commission:'',extra:'',extraSource:'',notes:m(/Product:\s*([^\n]+)/,M)}}
 
+/* ---------- Lender commitment letters (one reader per lender layout) ---------- */
+const xm=(re,s)=>{const r=String(s).match(re);return r?r[1].trim():''};
+const xnum=s=>s?+String(s).replace(/[$,]/g,''):'';
+const xdt=s=>{if(!s)return'';const d=new Date(String(s).replace(/\bSept\b/i,'Sep').replace(/,?\s+(\d{4})$/,', $1'));return isNaN(d)?'':iso(d)};
+const XDATE='([A-Z][a-z]{2,8}\\.?\\s+\\d{1,2},?\\s+\\d{4})';
+function parseEquitable(t){
+const A=t.slice(Math.max(0,t.indexOf('Mortgage Loan Details')),t.indexOf('B. STANDARD')>0?t.indexOf('B. STANDARD'):undefined);
+const no=xm(/Mortgage Loan Number:\s*(\d+)/,t),pos=xm(/registered as a (first|second|third) mortgage/i,t).toLowerCase();
+const addr=(t.match(/Property Address:\s*([^\n]+)\n([^\n]+)/)||[]).slice(1,3).join(' ').replace(/\s*\(the.*$/,'').replace(/,?\s*CAN(ADA)?\s*$/i,'').replace(/\s+/g,' ').trim();
+const fixed=/fixed for the Term/i.test(A),pr=A.match(/Prime(?: Rate)?\s*([+\-−–])\s*([\d.]+)\s*%/i);
+const termM=xnum(xm(/Term\s+(\d+)\s*months/i,A)),termY=xnum(xm(/Term\s+(\d+)\s*years?/i,A)),amM=xnum(xm(/Amortization Period\s+(\d+)\s*months/i,A)),amY=xnum(xm(/Amortization Period\s+(\d+)\s*years?/i,A));
+const pay=xm(/Regular Payment\S*\s*\$([\d,.]+)/,A),date=xm(new RegExp('Date:\\s*'+XDATE),t);
+const deal=/existing mortgage\(s\)\s*is\/are to be discharged/i.test(t)?'Refinance':/purchase price/i.test(t)?'Purchase':'';
+return{name:xm(/Borrower:\s*(.+?)(?:\s+Date:|\n)/,t),phone:'',email:'',birthday:'',coName:xm(/Co-Borrower\(s\):\s*(.+?)(?:\s+Property Address:|\n)/,t),coPhone:'',coEmail:'',coBirthday:'',
+status:'Active',lastContact:iso(today),lender:'Equitable Bank',lenderType:'',position:{first:'1st',second:'2nd',third:'3rd'}[pos]||'',
+amount:xnum(xm(/Principal Amount\s*\$([\d,.]+)/,A)),rate:xnum(xm(/(\d{1,2}\.\d{1,3})\s*%/,A)),rateType:fixed?'Fixed':pr?'Variable':'',spread:pr?(pr[1]==='+'?1:-1)*+pr[2]:'',
+termYrs:termM?Math.round(termM/12*100)/100:termY,amort:amM?Math.round(amM/12*100)/100:amY,
+start:xdt(xm(new RegExp('Date of Advance\\s+'+XDATE),A)),maturity:xdt(xm(new RegExp('Maturity Date\\s+'+XDATE),A)),
+value:xnum(xm(/market value of not less than\s*\$([\d,.]+)/i,t)),prior:'',dealType:deal,appNo:no,address:addr,
+lawyerName:'',lawyerFirm:'',lawyerPhone:'',lawyerEmail:'',commission:'',extra:'',extraSource:'',
+notes:['Equitable Bank commitment '+no+(date?' dated '+date:''),pay?'regular payment $'+pay:'',(pp=>pp?'prepayment: '+pp.replace(/\s+/g,' '):'')(xm(/Prepayment Privilege\s+([\s\S]{0,160}?charge)/i,A))].filter(Boolean).join(' · ')}}
+/* Supported documents for "Load application". To add a lender: write parseXxx(text) returning the same fields, and add a line here. */
+const READERS=[
+{name:'Velocity application',test:t=>/Mortgage Request|Applicant Details/.test(t),parse:t=>parseApp(t)},
+{name:'Equitable Bank commitment letter',test:t=>/Mortgage Loan Commitment/i.test(t)&&/Equitable Bank/i.test(t),parse:parseEquitable}];
+
 /* ---------- Events ---------- */
 document.addEventListener('click',async e=>{
 const t=e.target.closest('button,a');if(!t)return;
@@ -497,15 +523,15 @@ if(t.id==='csvFile'){const file=t.files[0];t.value='';if(!file)return;try{const 
 if(t.id==='appFile'){const file=t.files[0];t.value='';if(!file)return;
 view='clients';sel=null;editing=null;render();
 const box=document.querySelector('.prof');if(box)box.innerHTML='<p>Reading the application…</p>';
-try{const txt=await pdfText(file);if(!/Mortgage Request|Applicant Details/.test(txt))throw new Error('notvel');
-const d=parseApp(txt),miss=[];
+try{const txt=await pdfText(file),rd=READERS.find(r=>r.test(txt));if(!rd)throw new Error('notvel');
+const d=rd.parse(txt),miss=[];if(!d.phone)miss.push('Phone');if(!d.birthday)miss.push('Birthday');
 if(prime!==''){const p=+prime,diff=d.rate!==''?Math.round((d.rate-p)*100)/100:null;d.notes=[d.notes,`Prime when loaded (${fd(today)}): ${p.toFixed(2)}%`+(diff!==null?` — rate ${d.rate}% = prime ${diff<0?'−':'+'} ${Math.abs(diff).toFixed(2)}%`:'')].filter(Boolean).join('\n')}else miss.push('Current prime rate (set it under Settings)');
 if(d.position&&d.position!=='1st'){if(d.prior==='')miss.push('1st mortgage details (lender, balance, rate, maturity)');else if(!d.firstMaturity)miss.push('1st mortgage maturity date');}
 if(!d.lenderType)miss.push('Lender type (A, B or private)');if(!d.position)miss.push('Position');if(!d.rateType)miss.push('Rate type (fixed or variable)');if(d.rateType==='Variable'&&d.spread==='')miss.push('Spread to prime');miss.push('Commission and extra income');if(!d.lawyerName)miss.push('Lawyer details');if(!d.email)miss.push('Email');if(!d.maturity)miss.push('Maturity date');if(!d.value)miss.push('Property value');
 const dup=clients.find(c=>(d.appNo&&c.appNo===d.appNo)||(d.name&&String(c.name).toLowerCase()===d.name.toLowerCase()));
 prefill=d;editing='new';
-pnote=`<div class="banner"><b>Filled from application ${esc(d.appNo||file.name)}.</b> Check the details, then Save.${dup?`<br><b style="color:var(--brick)">Heads up: ${esc(dup.name)} is already in your clients.</b> Saving adds a second entry.`:''}<ul>${miss.map(x=>'<li>Fill in: '+esc(x)+'</li>').join('')}</ul></div>`;
-render()}catch(x){if(box)box.innerHTML=`<div class="banner"><b>Couldn't read that file.</b> ${x&&x.message==='notvel'?'It doesn\'t look like a Velocity mortgage application.':'Make sure it is a Velocity application PDF (not a scan) and try again.'} You can still use + Add client.</div>`}}
+pnote=`<div class="banner"><b>Filled from ${esc(rd.name)} ${esc(d.appNo||file.name)}.</b> Check the details, then Save.${dup?`<br><b style="color:var(--brick)">Heads up: ${esc(dup.name)} is already in your clients.</b> Saving adds a second entry.`:''}<ul>${miss.map(x=>'<li>Fill in: '+esc(x)+'</li>').join('')}</ul></div>`;
+render()}catch(x){if(box)box.innerHTML=`<div class="banner"><b>Couldn't read that file.</b> ${x&&x.message==='notvel'?'Client Desk can read: '+READERS.map(r=>r.name).join(', ')+'. This file isn\'t one of those yet: send it to Claude to add it.':'Make sure it is the original PDF from Velocity or the lender (not a scan or photo) and try again.'} You can still use + Add client.</div>`}}
 });
 document.addEventListener('submit',async e=>{
 if(e.target.id==='unlockForm'){e.preventDefault();const v=e.target.pass.value;if(await checkPw(v)){unlocked=true;touch();render()}else{$('#uerr').textContent='Wrong password. Try again.';e.target.pass.select()}return}

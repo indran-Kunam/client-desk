@@ -24,6 +24,7 @@ An offline Windows mortgage-client CRM. One file does everything: `app/index.htm
 - Views: `stats` (bar: Call now, Calls due 30d, Birthdays 7d), `listHTML`, `profHTML` (tabs `ptab`: contact / mortgage / commission / lawyer), `formHTML`, `remindersView` (renewal calls ≤90 days incl. 1st mortgages; birthdays ≤30 days), `earningsView` (by start/closing month; only past start dates count as earned), `settingsView` (data folder, password, prime, growth, CSV).
 - Password lock (Earnings, Settings, Commission tab): `pw`, `unlocked`, `locked()`, `pwHash`, `checkPw`, `makePw`, `lockHTML`, auto-lock after `LOCK_MIN` (15) idle minutes; locked edits keep commission; locked CSV export drops commission columns.
 - Velocity application reader: `pdfText` (bundled pdf.js 3.11.174 in `app/lib/`, joins text items by x-gap) and `parseApp` (sections "Applicant Details:", "Subject Property:", "Mortgage Request:", "Existing Mortgages" for 2nd-position 1st mortgage; "Variable to Prime"; "Net Rate"). Tested on a real 1st-position Velocity app; the 2nd-mortgage "Existing Mortgages" parsing was only tested on a synthetic sample — ask for a real file if it misses.
+- Commitment letters: `READERS` list picks a reader by matching the PDF text; `parseEquitable` reads Equitable Bank commitment letters (section 'A. DETAILS OF MORTGAGE LOAN'). To add a lender: write `parseXxx(text)` returning the same fields as `parseApp`, add it to `READERS`, test on the real PDF locally (never commit it).
 - `Mark as called` button (`#called`) sets status Contacted + lastContact today.
 
 ## Related
