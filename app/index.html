@@ -490,10 +490,26 @@ start:xdt(xm(new RegExp('Date of Advance\\s+'+XDATE),A)),maturity:xdt(xm(new Reg
 value:xnum(xm(/market value of not less than\s*\$([\d,.]+)/i,t)),prior:'',dealType:deal,appNo:no,address:addr,
 lawyerName:'',lawyerFirm:'',lawyerPhone:'',lawyerEmail:'',commission:'',extra:'',extraSource:'',
 notes:['Equitable Bank commitment '+no+(date?' dated '+date:''),pay?'regular payment $'+pay:'',(pp=>pp?'prepayment: '+pp.replace(/\s+/g,' '):'')(xm(/Prepayment Privilege\s+([\s\S]{0,160}?charge)/i,A))].filter(Boolean).join(' · ')}}
+const xmdy=s=>{const m=String(s||'').match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})/);return m?m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'):''};
+function parseCommunityTrust(t){
+const MDY='(\\d{1,2}\\s*/\\s*\\d{1,2}\\s*/\\s*\\d{4})',no=xm(/Loan Number:?\s*(\d+)/i,t);
+const after=t.split(/Loan Number:?\s*\d+\s*\n/i)[1]||'',lines=after.split('\n').map(x=>x.trim()).filter(Boolean);
+const names=lines[0]&&!/\d/.test(lines[0])?lines[0].split(/\s*(?:&|\band\b|,)\s*/i).filter(Boolean):[];
+const pos=xm(/application for a (First|Second|Third) Charge/i,t).toLowerCase(),term=xm(/TERM:?\s*([^\n]+)/,t),tY=xnum(xm(/(\d+(?:\.\d+)?)\s*Years?/i,term));
+const date=xm(/\n([A-Z][a-z]+ \d{1,2}, \d{4})\n/,t),pi=xm(/MONTHLY P&I PAYMENT:?\s*\$([\d,.]+)/i,t);
+return{name:names[0]||'',phone:'',email:'',birthday:'',coName:names[1]||'',coPhone:'',coEmail:'',coBirthday:'',
+status:'Active',lastContact:iso(today),lender:'Community Trust',lenderType:'B lender',position:{first:'1st',second:'2nd',third:'3rd'}[pos]||'',
+amount:xnum(xm(/LOAN AMOUNT:?\s*\$([\d,.]+)/i,t)),rate:xnum(xm(/ANNUAL INTEREST RATE:?\s*([\d.]+)\s*%/i,t)),rateType:/variable|prime/i.test(term)?'Variable':/fixed/i.test(term)?'Fixed':'',spread:'',
+termYrs:tY||(xnum(xm(/(\d+)\s*Months?/i,term))/12||''),amort:xnum(xm(/AMORTIZATION PERIOD:?\s*(\d+(?:\.\d+)?)\s*Years?/i,t)),
+start:xmdy(xm(new RegExp('ADVANCE DATE:?\\s*'+MDY,'i'),t))||xmdy(xm(new RegExp('INTEREST ADJUSTMENT DATE:?\\s*'+MDY,'i'),t)),maturity:xmdy(xm(new RegExp('MATURITY DATE:?\\s*'+MDY,'i'),t)),
+value:'',prior:'',dealType:'',appNo:no,address:xm(/PROPERTY ADDRESS:?\s*([^\n]+)/i,t),
+lawyerName:'',lawyerFirm:'',lawyerPhone:'',lawyerEmail:'',commission:'',extra:'',extraSource:'',
+notes:['Community Trust commitment '+no+(date?' dated '+date:''),term,pi?'monthly P&I $'+pi:''].filter(Boolean).join(' · ')}}
 /* Supported documents for "Load application". To add a lender: write parseXxx(text) returning the same fields, and add a line here. */
 const READERS=[
-{name:'Velocity application',test:t=>/Mortgage Request|Applicant Deta.{1,3}s|MORTGAGE APPLICATION/i.test(t),parse:t=>parseApp(t)},
-{name:'Equitable Bank commitment letter',test:t=>/Mortgage Loan Commitment/i.test(t)&&/Equitable Bank/i.test(t),parse:parseEquitable}];
+{name:'Equitable Bank commitment letter',test:t=>/Mortgage Loan Commitment/i.test(t)&&/Equitable Bank/i.test(t),parse:parseEquitable},
+{name:'Community Trust commitment letter',test:t=>/Community\s*Trust/i.test(t)&&/Commitment/i.test(t)&&/LOAN AMOUNT/i.test(t),parse:parseCommunityTrust},
+{name:'Velocity application',test:t=>/Mortgage Request|Applicant Deta.{1,3}s|MORTGAGE APPLICATION/i.test(t),parse:t=>parseApp(t)}];
 
 /* ---------- Events ---------- */
 document.addEventListener('click',async e=>{

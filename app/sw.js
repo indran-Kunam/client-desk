@@ -1,6 +1,6 @@
 // Client Desk service worker: lets the app open offline and picks up new versions automatically.
 // Bump VERSION whenever app files change so phones and computers fetch the update.
-const VERSION = 'cd-2026-12-13-3';
+const VERSION = 'cd-2026-12-13-4';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './icon.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
