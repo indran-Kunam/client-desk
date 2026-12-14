@@ -254,17 +254,23 @@ const list=(await gq(`'${bd}' in parents and trashed=false`)).filter(f=>/^Client
 if(!list.some(f=>f.name===name))await gCreate(name,bd,null,text);
 for(const f of list.filter(f=>f.name!==name).slice(KEEP_BACKUPS-1))gf(DRIVE+'/files/'+f.id,{method:'DELETE'}).catch(()=>{})},
 async exportCSV(name,text){download(name,text,'text/csv');return 'your Downloads'}}}
-async function useDrive(){await driveSignIn();
+async function useDrive(){await driveSignIn();openedAt=Date.now();
 try{const u=await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+gTok}})).json();if(u.email){gEmail=u.email;lsSet('cd-email',u.email)}}catch(e){}
 lsSet('cd-mode','drive');store=driveStore();backedUpToday=false;await loadData()}
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 
 /* Shared load / save */
-const dataText=()=>JSON.stringify({version:1,app:'Client Desk',savedAt:new Date().toISOString(),settings:{growth,prime,pw},clients},null,1);
-function applyData(d){clients=Array.isArray(d.clients)?d.clients:[];growth=typeof d.settings?.growth==='number'?d.settings.growth:3;prime=typeof d.settings?.prime==='number'?d.settings.prime:'';pw=d.settings?.pw&&d.settings.pw.hash?d.settings.pw:null;unlocked=!pw}
+let DEV=lsGet('cd-dev');if(!DEV){DEV='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);lsSet('cd-dev',DEV)}
+let openedAt=Date.now(),closeAt=0,closeBy='';
+const dataText=()=>JSON.stringify({version:1,app:'Client Desk',savedAt:new Date().toISOString(),settings:{growth,prime,pw,closeAt,closeBy},clients},null,1);
+const closedRemotely=d=>(+d?.settings?.closeAt||0)>openedAt&&d.settings.closeBy!==DEV;
+function closeHere(){clients=[];loaded=false;unlocked=!pw;sel=null;editing=null;gTok=null;$('#stats').innerHTML='';setSaved('');const lb=$('#lockBtn');if(lb)lb.hidden=true;
+showMsg(`<h2>Client Desk was closed from your other device</h2><p>Your client list is hidden on this device. To open it again, sign in to Google Drive.</p><div class="btns"><button class="pri" id="useDrive">Open my data</button></div>`)}
+function applyData(d){closeAt=+d.settings?.closeAt||0;closeBy=d.settings?.closeBy||'';clients=Array.isArray(d.clients)?d.clients:[];growth=typeof d.settings?.growth==='number'?d.settings.growth:3;prime=typeof d.settings?.prime==='number'?d.settings.prime:'';pw=d.settings?.pw&&d.settings.pw.hash?d.settings.pw:null;unlocked=!pw}
 async function loadData(){
 const f=await store.load();let d={version:1,settings:{growth:3,prime:''},clients:[]};
 if(f&&f.text.trim()){try{d=JSON.parse(f.text)}catch(e){showMsg(`<h2>Your data file could not be read</h2><p>${esc(DATA_FILE)} in ${esc(store.label)} is damaged. Nothing was changed. Restore the newest file from its “${BACKUP_DIR}” folder (rename it to ${esc(DATA_FILE)}), then reopen Client Desk.</p>`);return}}
+if(closedRemotely(d)){closeHere();return}
 fileStamp=f?f.stamp:0;applyData(d);loaded=true;if(!f)await saveData();render();setSaved(store.kind==='drive'?'Google Drive':'Folder: '+store.dir.name)}
 function saveData(){
 saving=saving.then(async()=>{
@@ -280,6 +286,9 @@ function showReconnect(){if(document.querySelector('#reconnect'))return;const b=
 function setSaved(t){$('#saved').textContent=t}
 function alertBox(t){const b=document.createElement('div');b.className='banner';b.setAttribute('role','alert');b.textContent=t;$('#main').prepend(b);setTimeout(()=>b.remove(),12000)}
 async function refreshIfChanged(){if(!loaded||!store||document.querySelector('#form'))return;try{const st=await store.stampNow();if(st!=null&&st!==fileStamp)await loadData()}catch(e){if(e.message==='auth')showReconnect()}}
+async function pollRemote(){if(!loaded||store?.kind!=='drive')return;try{const st=await store.stampNow();if(st==null||st===fileStamp)return;
+if(document.querySelector('#form')){const f=await store.load();if(f&&closedRemotely(JSON.parse(f.text)))closeHere();return}await loadData()}catch(e){if(e.message==='auth')showReconnect()}}
+setInterval(pollRemote,45000);
 window.addEventListener('focus',refreshIfChanged);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshIfChanged()});
 
 /* ---------- Views ---------- */
@@ -366,6 +375,7 @@ $('#main').innerHTML=`<div class="two">
 <div class="card"><h2>Where your data is</h2><p style="margin:0">Saved in <b>${esc(DATA_FILE)}</b> in <b>${esc(store?.label||'')}</b>. A dated copy goes into its “${BACKUP_DIR}” folder once a day (the last ${KEEP_BACKUPS} are kept).</p>
 <div class="btns">${canDrive&&store?.kind!=='drive'?'<button class="pri" id="toDrive">Move my data to Google Drive</button>':''}${canFolder?`<button id="pickFolder">${store?.kind==='folder'?'Change data folder':'Use a folder on this computer'}</button>`:''}<button id="importJson">Open a data file (.json)</button></div>
 <p class="note">${store?.kind==='drive'?'Your phone and computer both use this Google Drive file, so changes show up on both.':'Only this computer can see this folder. Move to Google Drive to use Client Desk on your phone as well.'}</p><p class="note" id="dmsg"></p></div>
+${store?.kind==='drive'?`<div class="card"><h2>Other devices</h2><p style="margin:0">Left Client Desk open on another computer or phone? Close it from here. Within about a minute it hides your clients and asks for a Google sign-in again.</p><div class="btns"><button class="danger" id="closeOthers">Close Client Desk on my other devices</button></div><p class="note" id="cmsg"></p></div>`:''}
 <div class="card"><h2>Password for Earnings, Commission and Settings</h2>${pw?`<p style="margin:0">A password is set. Earnings, Settings and each client's Commission tab ask for it.</p><div class="btns"><button class="pri" id="lockNow">&#128274; Lock now</button></div>${locked()?'<p class="note">Unlock Earnings or a Commission tab first to change or remove the password.</p>':`<form id="pwForm"><label>New password<input type="password" name="p1" autocomplete="new-password"></label><label>Type it again<input type="password" name="p2" autocomplete="new-password"></label><p class="err" id="pwerr"></p><div class="btns"><button type="submit">Change password</button><button type="button" class="danger" id="pwRemove">Remove password</button></div></form>`}`:`<p style="margin:0">Set a password to lock Earnings, Settings and each client's Commission tab.</p><form id="pwForm"><label>New password<input type="password" name="p1" autocomplete="new-password"></label><label>Type it again<input type="password" name="p2" autocomplete="new-password"></label><p class="err" id="pwerr"></p><div class="btns"><button class="pri" type="submit">Set password</button></div></form>`}
 <p class="note">Only a scrambled fingerprint of the password is stored, never the password itself. There's no way to recover a forgotten password, so keep it somewhere safe.</p></div>
 <div class="card"><h2>Rates</h2>
@@ -538,6 +548,7 @@ const READERS=[
 document.addEventListener('click',async e=>{
 const t=e.target.closest('button,a');if(!t)return;
 try{
+if(t.id==='closeOthers'){closeAt=Date.now();closeBy=DEV;await saveData();$('#cmsg').textContent='Done. Your other devices close within about a minute (when they are on and online). This device stays open.';return}
 if(t.id==='lockNow'){unlocked=false;clearTimeout(lockTimer);view='clients';render();return}
 if(t.id==='lockBtn'){unlocked=false;clearTimeout(lockTimer);render();return}
 if(t.id==='pwRemove'){if(t.dataset.sure){pw=null;unlocked=true;await saveData();render()}else{t.dataset.sure=1;t.textContent='Click again to remove'}return}
