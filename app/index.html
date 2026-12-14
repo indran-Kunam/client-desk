@@ -124,7 +124,7 @@ main{padding-block:12px 40px}.prof{padding:14px}.app{gap:12px}
 <header class="top"><div class="wrap">
 <h1>Client Desk</h1>
 <nav id="nav"><button data-v="clients" aria-current="page">Clients</button><button data-v="reminders">Reminders</button><button data-v="earnings">Earnings</button><button data-v="settings">Settings</button></nav>
-<span class="saved" id="saved"></span><button id="lockBtn" class="outline" hidden>Lock</button>
+<span class="saved" id="saved"></span><button id="lockBtn" class="outline" hidden>&#128274; Lock</button>
 <button id="loadBtn" class="outline">Load application</button><input type="file" id="appFile" accept="application/pdf,.pdf,image/*" hidden>
 <input type="file" id="csvFile" accept=".csv,text/csv" hidden><input type="file" id="jsonFile" accept=".json,application/json" hidden>
 <button class="pri" id="addBtn">+ Add client</button>
@@ -366,7 +366,7 @@ $('#main').innerHTML=`<div class="two">
 <div class="card"><h2>Where your data is</h2><p style="margin:0">Saved in <b>${esc(DATA_FILE)}</b> in <b>${esc(store?.label||'')}</b>. A dated copy goes into its “${BACKUP_DIR}” folder once a day (the last ${KEEP_BACKUPS} are kept).</p>
 <div class="btns">${canDrive&&store?.kind!=='drive'?'<button class="pri" id="toDrive">Move my data to Google Drive</button>':''}${canFolder?`<button id="pickFolder">${store?.kind==='folder'?'Change data folder':'Use a folder on this computer'}</button>`:''}<button id="importJson">Open a data file (.json)</button></div>
 <p class="note">${store?.kind==='drive'?'Your phone and computer both use this Google Drive file, so changes show up on both.':'Only this computer can see this folder. Move to Google Drive to use Client Desk on your phone as well.'}</p><p class="note" id="dmsg"></p></div>
-<div class="card"><h2>Password for Earnings, Commission and Settings</h2>${pw?`<p style="margin:0">A password is set. Earnings, Settings and each client's Commission tab ask for it.</p>${locked()?'<p class="note">Unlock Earnings or a Commission tab first to change or remove the password.</p>':`<form id="pwForm"><label>New password<input type="password" name="p1" autocomplete="new-password"></label><label>Type it again<input type="password" name="p2" autocomplete="new-password"></label><p class="err" id="pwerr"></p><div class="btns"><button type="submit">Change password</button><button type="button" class="danger" id="pwRemove">Remove password</button></div></form>`}`:`<p style="margin:0">Set a password to lock Earnings, Settings and each client's Commission tab.</p><form id="pwForm"><label>New password<input type="password" name="p1" autocomplete="new-password"></label><label>Type it again<input type="password" name="p2" autocomplete="new-password"></label><p class="err" id="pwerr"></p><div class="btns"><button class="pri" type="submit">Set password</button></div></form>`}
+<div class="card"><h2>Password for Earnings, Commission and Settings</h2>${pw?`<p style="margin:0">A password is set. Earnings, Settings and each client's Commission tab ask for it.</p><div class="btns"><button class="pri" id="lockNow">&#128274; Lock now</button></div>${locked()?'<p class="note">Unlock Earnings or a Commission tab first to change or remove the password.</p>':`<form id="pwForm"><label>New password<input type="password" name="p1" autocomplete="new-password"></label><label>Type it again<input type="password" name="p2" autocomplete="new-password"></label><p class="err" id="pwerr"></p><div class="btns"><button type="submit">Change password</button><button type="button" class="danger" id="pwRemove">Remove password</button></div></form>`}`:`<p style="margin:0">Set a password to lock Earnings, Settings and each client's Commission tab.</p><form id="pwForm"><label>New password<input type="password" name="p1" autocomplete="new-password"></label><label>Type it again<input type="password" name="p2" autocomplete="new-password"></label><p class="err" id="pwerr"></p><div class="btns"><button class="pri" type="submit">Set password</button></div></form>`}
 <p class="note">Only a scrambled fingerprint of the password is stored, never the password itself. There's no way to recover a forgotten password, so keep it somewhere safe.</p></div>
 <div class="card"><h2>Rates</h2>
 <label>Current prime rate (%) — used for variable-rate clients and added to the notes of loaded applications<input id="prime" type="number" step="0.01" inputmode="decimal" value="${esc(prime)}"></label>
@@ -538,6 +538,7 @@ const READERS=[
 document.addEventListener('click',async e=>{
 const t=e.target.closest('button,a');if(!t)return;
 try{
+if(t.id==='lockNow'){unlocked=false;clearTimeout(lockTimer);view='clients';render();return}
 if(t.id==='lockBtn'){unlocked=false;clearTimeout(lockTimer);render();return}
 if(t.id==='pwRemove'){if(t.dataset.sure){pw=null;unlocked=true;await saveData();render()}else{t.dataset.sure=1;t.textContent='Click again to remove'}return}
 if(t.id==='pickFolder'){await chooseFolder();return}
