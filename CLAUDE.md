@@ -27,9 +27,11 @@ An offline Windows mortgage-client CRM. One file does everything: `app/index.htm
 - OCR: `docText` uses real PDF text when present, otherwise renders pages with pdf.js and runs bundled tesseract.js 5 (`lib/ocr/`, English, `ocrWorker`/`ocrCanvas`); also reads photos (image/*). `fixPostal` repairs O/0-type slips in Canadian postal codes. OCR needs the hosted (https/localhost) version; the old file:// shortcut can't start the OCR worker.
 - Commitment letters: `READERS` list picks a reader by matching the PDF text; `parseEquitable` reads Equitable Bank commitment letters (section 'A. DETAILS OF MORTGAGE LOAN'); `parseCommunityTrust` reads Community Trust 'Standard Mortgage Commitment Letter' (usually scanned → OCR; MM/DD/YYYY dates; lender type defaults to B lender). `parseICSavings` reads IC Savings (Italian Canadian Savings & Credit Union) commitments; its READERS entry has `ocr:true`, which re-reads the PDF with our own OCR because their PDFs carry a garbled scanner text layer; uses `rowVal` for label rows with values on the next line; property value = loan ÷ LTV. Lender readers come before the Velocity reader in `READERS`. To add a lender: write `parseXxx(text)` returning the same fields as `parseApp`, add it to `READERS`, test on the real PDF locally (never commit it).
 - Remote close (Drive mode): Settings → "Close Client Desk on my other devices" writes `settings.closeAt/closeBy` (device id in localStorage `cd-dev`); every device polls Drive every 45 s (`pollRemote`) and `closeHere()` wipes the screen and drops the Google token if `closeAt` is newer than its `openedAt`.
+- Client list filters (`filt`): all, call (Calls due), bday (Birthdays 30 days), close (Upcoming closings = start date after today, soonest first).
 - `Mark as called` button (`#called`) sets status Contacted + lastContact today.
 
 ## Related
 - Online version (older, in Claude): artifact "Client desk" — no longer the main app.
+- He asked: never open his data (Drive, computer folders, Gmail, artifacts) without asking first.
 - Gmail indran@kulexlive.com is connected in Claude; birthday emails were discussed (button or morning Gmail drafts) but not built. Never send email without his OK.
 - Open question from him: "earnings are wrong" — not yet pinned down (by closing month vs. paid date?).
