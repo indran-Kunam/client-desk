@@ -100,6 +100,7 @@ th{font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .saved{font-size:13px;opacity:.85;color:var(--bg)}
 a{color:inherit}dd a{color:var(--brick);font-weight:600;text-decoration:none}
+#dropHint{position:fixed;inset:0;z-index:99;background:rgba(20,20,20,.55);display:flex;align-items:center;justify-content:center;pointer-events:none}#dropHint[hidden]{display:none}#dropHint div{background:#fff;color:#111;border:3px dashed #c8102e;border-radius:14px;padding:34px 44px;font-size:22px;font-weight:700;text-align:center}#dropHint small{display:block;font-size:13px;font-weight:400;color:#666;margin-top:6px}
 @media(max-width:600px){
 .wrap{padding:0 10px}.top .wrap{gap:6px;padding-block:8px}.top h1{font-size:21px}
 .top nav{order:5;width:100%;overflow-x:auto;flex-wrap:nowrap}.top nav button{min-height:34px;padding:0 10px;font-size:14px;flex:none}
@@ -125,7 +126,7 @@ main{padding-block:12px 40px}.prof{padding:14px}.app{gap:12px}
 <h1>Client Desk</h1>
 <nav id="nav"><button data-v="clients" aria-current="page">Clients</button><button data-v="reminders">Reminders</button><button data-v="earnings">Earnings</button><button data-v="settings">Settings</button></nav>
 <span class="saved" id="saved"></span><button id="lockBtn" class="outline" hidden>&#128274; Lock</button>
-<button id="loadBtn" class="outline">Load application</button><input type="file" id="appFile" accept="application/pdf,.pdf,image/*" hidden>
+<button id="loadBtn" class="outline">Load application</button><input type="file" id="appFile" accept="application/pdf,.pdf,image/*" hidden><div id="dropHint" hidden><div>Drop the application here<small>PDF or photo — Velocity, Equitable, Community Trust, IC Savings</small></div></div>
 <input type="file" id="csvFile" accept=".csv,text/csv" hidden><input type="file" id="jsonFile" accept=".json,application/json" hidden>
 <button class="pri" id="addBtn">+ Add client</button>
 </div></header>
@@ -257,6 +258,15 @@ async exportCSV(name,text){download(name,text,'text/csv');return 'your Downloads
 async function useDrive(){await driveSignIn();openedAt=Date.now();
 try{const u=await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+gTok}})).json();if(u.email){gEmail=u.email;lsSet('cd-email',u.email)}}catch(e){}
 lsSet('cd-mode','drive');store=driveStore();backedUpToday=false;await loadData()}
+/* Load application: browse (remembers the last folder on computers) or drag & drop anywhere in the window. */
+function sendApp(file){const inp=$('#appFile'),dt=new DataTransfer();dt.items.add(file);inp.files=dt.files;inp.dispatchEvent(new Event('change',{bubbles:true}))}
+const okApp=f=>f&&(/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name)||/^image\//.test(f.type));
+async function pickApp(){if(window.showOpenFilePicker&&!/Android|iPhone|iPad/i.test(navigator.userAgent)){try{const[h]=await window.showOpenFilePicker({id:'cdapps',startIn:'downloads',types:[{description:'Application or commitment (PDF or photo)',accept:{'application/pdf':['.pdf'],'image/*':['.png','.jpg','.jpeg','.webp','.heic']}}]});sendApp(await h.getFile())}catch(e){if(e.name!=='AbortError')$('#appFile').click()}return}$('#appFile').click()}
+let dragN=0;const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+addEventListener('dragenter',e=>{if(!hasFiles(e)||!loaded)return;e.preventDefault();dragN++;$('#dropHint').hidden=false});
+addEventListener('dragover',e=>{if(hasFiles(e)){e.preventDefault();e.dataTransfer.dropEffect=loaded?'copy':'none'}});
+addEventListener('dragleave',e=>{if(!hasFiles(e))return;dragN=Math.max(0,dragN-1);if(!dragN)$('#dropHint').hidden=true});
+addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();dragN=0;$('#dropHint').hidden=true;if(!loaded)return;const f=[...e.dataTransfer.files].find(okApp);if(f)sendApp(f);else alertBox('Please drop a PDF or a photo of the application or commitment letter.')});
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
 
 /* Shared load / save */
@@ -567,7 +577,7 @@ if(t.id==='reopen'){await reopenFolder();return}
 if(!loaded)return;
 if(t.dataset.v){view=t.dataset.v;editing=null;render();return}
 if(t.id==='addBtn'){view='clients';editing='new';sel=null;prefill=null;pnote='';render();return}
-if(t.id==='loadBtn'){$('#appFile').click();return}
+if(t.id==='loadBtn'){pickApp();return}
 if(t.dataset.open){e.preventDefault();view='clients';sel=t.dataset.open;editing=null;render();return}
 if(t.dataset.id){sel=t.dataset.id;editing=null;render();return}
 if(t.dataset.f){filt=t.dataset.f;render();return}
