@@ -182,6 +182,8 @@ const mBetween=(a,b)=>Math.max(0,(b.getFullYear()-a.getFullYear())*12+b.getMonth
 const days=d=>Math.round((d-today)/864e5);
 const fd=d=>d?d.toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}):'';
 const money=n=>n==null||n===''||isNaN(n)?'':new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0}).format(n);
+/* Dollar boxes in the form show commas while typing: 845231 → 845,231 */
+const commas=v=>{const t=String(v??'').replace(/[^\d.]/g,'');if(t==='')return'';const[i,...d]=t.split('.');return (i.replace(/^0+(?=\d)/,'')||'0').replace(/\B(?=(\d{3})+(?!\d))/g,',')+(d.length?'.'+d.join('').slice(0,2):'')};
 const pct=n=>n==null||isNaN(n)?'–':(n*100).toFixed(1)+'%';
 const nextB=s=>{const b=pd(s);if(!b)return null;let n=new Date(today.getFullYear(),b.getMonth(),b.getDate());if(n<today)n=new Date(today.getFullYear()+1,b.getMonth(),b.getDate());return n};
 const hasSp=c=>c.rateType==='Variable'&&c.spread!==''&&c.spread!=null&&prime!=='';
@@ -354,6 +356,7 @@ return `<form id="form" novalidate><div class="ph"><h2>${editing==='new'?'New cl
 ${groups.filter(g=>!(g==='Commission'&&locked())).map(g=>`<fieldset><legend>${g}</legend>${FIELDS.filter(f=>f[0]===g).map(([,k,l,t,x])=>{const v=c[k]??'';
 if(t==='select')return `<label>${l}<select name="${k}"><option value=""></option>${x.map(op=>`<option${op===v?' selected':''}>${esc(op)}</option>`).join('')}</select></label>`;
 if(t==='textarea')return `<label class="wide">${l}<textarea name="${k}" rows="4">${esc(v)}</textarea></label>`;
+if(t==='number'&&l.includes('($)'))return `<label${x==='wide'?' class="wide"':''}>${l}<input name="${k}" type="text" inputmode="decimal" data-money value="${esc(commas(v))}"></label>`;
 return `<label${x==='wide'?' class="wide"':''}>${l}<input name="${k}" type="${t}" ${t==='number'?'step="any" inputmode="decimal"':''} value="${esc(v)}"></label>`}).join('')}</fieldset>`).join('')}
 <p class="err" id="ferr"></p>
 <div class="acts"><button class="pri" type="submit">Save</button><button type="button" id="cancel">Cancel</button>${editing!=='new'?'<button type="button" class="danger" id="del">Delete client</button>':''}</div></form>`}
@@ -593,7 +596,7 @@ if(t.id==='del'){if(t.dataset.sure){clients=clients.filter(c=>c.id!==editing);aw
 }catch(x){if(x&&x.name==='AbortError')return;console.error(x)}
 });
 document.addEventListener('pointerdown',touch);document.addEventListener('keydown',touch);
-document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const p=e.target.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)}});
+document.addEventListener('input',e=>{const m=e.target;if(m.dataset&&'money' in m.dataset){const p=m.selectionStart,n=m.value.slice(0,p).replace(/[^\d.]/g,'').length,f=commas(m.value);m.value=f;let i=0,c=0;while(i<f.length&&c<n){if(/[\d.]/.test(f[i]))c++;i++}m.setSelectionRange(i,i);return}if(e.target.id==='q'){q=e.target.value;const p=e.target.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)}});
 document.addEventListener('change',async e=>{
 const t=e.target;
 if(t.id==='grow'||t.id==='prime'){const v=t.value.trim()===''?'':parseFloat(t.value);if(v===''||!isNaN(v)){if(t.id==='grow')growth=v===''?3:v;else prime=v;try{await saveData()}catch(x){}render()}return}
@@ -621,7 +624,7 @@ if(a.length<6){er.textContent='Use at least 6 characters.';return}if(a!==b){er.t
 const prev=pw;pw=await makePw(a);unlocked=true;try{await saveData();touch();render();const n=$('#pwerr');if(n){n.style.color='var(--green)';n.textContent='Password saved.'}}catch(x){pw=prev}return}
 if(e.target.id!=='form')return;e.preventDefault();const f=e.target,d={};
 const old=editing==='new'?{}:(clients.find(x=>x.id===editing)||{});
-for(const[,k]of FIELDS){if(!f[k]){d[k]=old[k]??'';continue}let v=f[k].value.trim();d[k]=NUM.has(k)?(v===''?'':+v):v}
+for(const[,k]of FIELDS){if(!f[k]){d[k]=old[k]??'';continue}let v=f[k].value.trim();if(NUM.has(k))v=v.replace(/[$,\s]/g,'');d[k]=NUM.has(k)?(v===''?'':+v):v}
 for(const k of['phone','coPhone','lawyerPhone'])d[k]=fp(d[k]);
 if(!d.name){$('#ferr').textContent='Enter a client name.';f.name.focus();return}
 const id=editing==='new'?newId():editing;d.id=id;
