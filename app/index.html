@@ -144,7 +144,7 @@ const DATA_FILE='ClientDesk-data.json',BACKUP_DIR='backups',EXPORT_DIR='exports'
 const FIELDS=[
 ['Client','name','Client name','text'],['Client','phone','Phone (416-889-8944)','tel'],['Client','email','Email','email'],['Client','birthday','Birthday','date'],
 ['Client','coName','Co-applicant','text'],['Client','coPhone','Co-applicant phone','tel'],['Client','coEmail','Co-applicant email','email'],['Client','coBirthday','Co-applicant birthday','date'],
-['Client','status','Status','select',['Active','Contacted','Renewed','Lost']],['Client','lastContact','Last contact','date'],
+['Client','status','Status','select',['Lead','Active','Contacted','Renewed','Lost']],['Client','lastContact','Last contact','date'],
 ['Mortgage','lender','Lender','text'],['Mortgage','lenderType','Lender type','select',['A lender','B lender','Private (C lender)']],['Mortgage','position','Position','select',['1st','2nd','3rd']],
 ['Mortgage','amount','Mortgage amount ($)','number'],['Mortgage','rate','Rate (%)','number'],['Mortgage','rateType','Rate type','select',['Fixed','Variable']],['Mortgage','spread','Spread to prime (%, e.g. 0.09 or -0.5)','number'],['Mortgage','termYrs','Term (yrs)','number'],['Mortgage','amort','Amortization (yrs, blank = interest-only)','number'],
 ['Mortgage','start','Mortgage start','date'],['Mortgage','maturity','Maturity date','date'],['Mortgage','callMonths','Renewal call: months before maturity (blank = 3)','number'],['Mortgage','callDate','Or an exact renewal call date','date'],['Mortgage','value','Property value ($)','number'],
@@ -172,7 +172,7 @@ const isComm=k=>FIELDS.some(f=>f[1]===k&&f[0]==='Commission');
 function touch(){if(!pw||!unlocked)return;clearTimeout(lockTimer);lockTimer=setTimeout(()=>{unlocked=false;render()},LOCK_MIN*60000)}
 function lockHTML(what){return `<div class="msg"><h2>${what} is password protected</h2><form id="unlockForm"><label style="display:grid;gap:4px;font-size:14px;color:var(--mute)">Password<input type="password" name="pass" autocomplete="current-password" autofocus></label><p class="err" id="uerr"></p><div class="btns"><button class="pri" type="submit">Unlock</button></div></form><p class="note">It locks again when Client Desk is closed, when you click Lock, or after ${LOCK_MIN} minutes without use.</p></div>`}
 
-let view='clients',sel=null,editing=null,q='',filt='all',yr=new Date().getFullYear(),prefill=null,pnote='';
+let view='clients',sel=null,editing=null,q='',filt='all',yr=new Date().getFullYear(),prefill=null,pnote='',mergeId=null;
 const today=(()=>{const d=new Date();d.setHours(0,0,0,0);return d})();
 
 /* ---------- Dates, money, maths ---------- */
@@ -319,16 +319,17 @@ $('#stats').innerHTML=v.map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${
 
 function listHTML(){
 const ql=q.toLowerCase().trim(),qd=dig(q);
-let rows=clients.map(c=>({c,o:calc(c)})).filter(({c,o})=>(!ql||[c.name,c.coName,c.address,c.lender,c.email,c.coEmail,c.appNo].some(x=>String(x||'').toLowerCase().includes(ql))||(qd.length>=3&&[c.phone,c.coPhone].some(p=>dig(p).includes(qd))))&&(filt==='all'||(filt==='call'&&['matured','now','soon'].includes(o.alert))||(filt==='bday'&&[o.nb,o.cnb].some(b=>b&&days(b)<=30))||(filt==='close'&&o.st&&o.st>today)||(filt==='todo'&&openT(c).length)));
+let rows=clients.map(c=>({c,o:calc(c)})).filter(({c,o})=>(!ql||[c.name,c.coName,c.address,c.lender,c.email,c.coEmail,c.appNo].some(x=>String(x||'').toLowerCase().includes(ql))||(qd.length>=3&&[c.phone,c.coPhone].some(p=>dig(p).includes(qd))))&&(filt==='all'||(filt==='call'&&['matured','now','soon'].includes(o.alert))||(filt==='bday'&&[o.nb,o.cnb].some(b=>b&&days(b)<=30))||(filt==='close'&&o.st&&o.st>today)||(filt==='todo'&&openT(c).length)||(filt==='lead'&&c.status==='Lead')));
 const rank={matured:0,now:1,soon:2,called:3,ok:4,'':5,done:6};
 const nbd=({c,o})=>{const l=[[o.nb,c.name,''],[o.cnb,c.coName,'co-applicant']].filter(x=>x[0]).sort((a,b)=>a[0]-b[0]);return l[0]||null};
+if(filt==='lead')rows.sort((a,b)=>(openT(a.c)[0]?.date||'9')<(openT(b.c)[0]?.date||'9')?-1:1);
 if(filt==='todo')rows.sort((a,b)=>openT(a.c)[0].date<openT(b.c)[0].date?-1:1);
 if(filt==='close')rows.sort((a,b)=>a.o.st-b.o.st);
 if(filt==='bday')rows.sort((a,b)=>(nbd(a)?.[0]??1e15)-(nbd(b)?.[0]??1e15));
 else rows.sort((a,b)=>rank[a.o.alert]-rank[b.o.alert]||(a.o.dCall??1e9)-(b.o.dCall??1e9)||String(a.c.name).localeCompare(b.c.name));
 return `<div class="tools"><input id="q" type="search" placeholder="Name or phone" value="${esc(q)}" aria-label="Search clients">
-<div class="chips">${[['all','All'],['call','Calls due'],['bday','Birthdays (30 days)'],['close','Upcoming closings'],['todo','Follow-ups']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${filt===k}">${l}</button>`).join('')}</div></div>
-<div class="rows" role="listbox" aria-label="Clients">${rows.length?rows.map(({c,o})=>`<button class="row" role="option" data-id="${esc(c.id)}" aria-selected="${c.id===sel}"><span><b>${esc(c.name||'Unnamed')}</b><small>${filt==='todo'?esc(openT(c)[0].note+' · '+fd(pd(openT(c)[0].date))+(openT(c).length>1?' · +'+(openT(c).length-1)+' more':'')):filt==='close'?esc([c.address||c.phone&&fp(c.phone),c.lender,'closes '+fd(o.st)].filter(Boolean).join(' · ')):filt==='bday'&&nbd({c,o})?esc(((x=>x[2]?(String(x[1]||'Co-applicant').split(' ')[0])+' ('+x[2]+')':'Birthday')(nbd({c,o})))+' · '+nbd({c,o})[0].toLocaleDateString('en-CA',{month:'short',day:'numeric'})):esc([c.phone&&fp(c.phone),c.lender,o.mat&&'matures '+fd(o.mat)].filter(Boolean).join(' · '))}</small></span>${filt==='todo'?ttag(tdays(openT(c)[0])):filt==='close'?(d=>`<span class="tag t-soon">${d<=1?(d===1?'Tomorrow':'Today'):'In '+d+' days'}</span>`)(days(o.st)):filt==='bday'&&nbd({c,o})?(d=>`<span class="tag t-soon">${d===0?'Today!':d===1?'Tomorrow':'In '+d+' days'}</span>`)(days(nbd({c,o})[0])):tag(o.alert,o.dCall)}</button>`).join(''):`<p style="padding:14px;color:var(--mute)">${clients.length?'No clients match.':'No clients yet. Use “Load application”, “+ Add client”, or import a CSV under Settings.'}</p>`}</div>`}
+<div class="chips">${[['all','All'],['call','Calls due'],['bday','Birthdays (30 days)'],['close','Upcoming closings'],['todo','Follow-ups'],['lead','Leads']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${filt===k}">${l}</button>`).join('')}</div>${filt==='lead'?'<button id="addLead" class="pri" style="margin-top:6px;width:100%">+ Add lead</button>':''}</div>
+<div class="rows" role="listbox" aria-label="Clients">${rows.length?rows.map(({c,o})=>`<button class="row" role="option" data-id="${esc(c.id)}" aria-selected="${c.id===sel}"><span><b>${esc(c.name||'Unnamed')}</b><small>${filt==='lead'?esc([c.phone&&fp(c.phone),openT(c)[0]?openT(c)[0].note+' · '+fd(pd(openT(c)[0].date)):'no follow-up set'].filter(Boolean).join(' · ')):filt==='todo'?esc(openT(c)[0].note+' · '+fd(pd(openT(c)[0].date))+(openT(c).length>1?' · +'+(openT(c).length-1)+' more':'')):filt==='close'?esc([c.address||c.phone&&fp(c.phone),c.lender,'closes '+fd(o.st)].filter(Boolean).join(' · ')):filt==='bday'&&nbd({c,o})?esc(((x=>x[2]?(String(x[1]||'Co-applicant').split(' ')[0])+' ('+x[2]+')':'Birthday')(nbd({c,o})))+' · '+nbd({c,o})[0].toLocaleDateString('en-CA',{month:'short',day:'numeric'})):esc([c.phone&&fp(c.phone),c.lender,o.mat&&'matures '+fd(o.mat)].filter(Boolean).join(' · '))}</small></span>${filt==='lead'?(openT(c)[0]?ttag(tdays(openT(c)[0])):'<span class="tag t-now">No follow-up</span>'):filt==='todo'?ttag(tdays(openT(c)[0])):filt==='close'?(d=>`<span class="tag t-soon">${d<=1?(d===1?'Tomorrow':'Today'):'In '+d+' days'}</span>`)(days(o.st)):filt==='bday'&&nbd({c,o})?(d=>`<span class="tag t-soon">${d===0?'Today!':d===1?'Tomorrow':'In '+d+' days'}</span>`)(days(nbd({c,o})[0])):c.status==='Lead'&&!o.alert?'<span class="tag t-soon">Lead</span>':tag(o.alert,o.dCall)}</button>`).join(''):`<p style="padding:14px;color:var(--mute)">${clients.length?'No clients match.':'No clients yet. Use “Load application”, “+ Add client”, or import a CSV under Settings.'}</p>`}</div>`}
 
 function profHTML(){
 const c=clients.find(x=>x.id===sel);
@@ -367,6 +368,7 @@ if(t==='select')return `<label>${l}<select name="${k}"><option value=""></option
 if(t==='textarea')return `<label class="wide">${l}<textarea name="${k}" rows="4">${esc(v)}</textarea></label>`;
 if(t==='number'&&l.includes('($)'))return `<label${x==='wide'?' class="wide"':''}>${l}<input name="${k}" type="text" inputmode="decimal" data-money value="${esc(commas(v))}"></label>`;
 return `<label${x==='wide'?' class="wide"':''}>${l}<input name="${k}" type="${t}" ${t==='number'?'step="any" inputmode="decimal"':''} value="${esc(v)}"></label>`}).join('')}</fieldset>`).join('')}
+${editing==='new'&&!mergeId?`<fieldset><legend>First follow-up (so you don't forget)</legend><label>Follow up on<input type="date" name="fuDate" value="${iso(new Date(today.getTime()+2*864e5))}"></label><label class="wide">What to do<input name="fuNote" value="${c.status==='Lead'?'Call back':''}" placeholder="e.g. call back, get pay stubs and NOA — leave blank for none"></label></fieldset>`:''}
 <p class="err" id="ferr"></p>
 <div class="acts"><button class="pri" type="submit">Save</button><button type="button" id="cancel">Cancel</button>${editing!=='new'?'<button type="button" class="danger" id="del">Delete client</button>':''}</div></form>`}
 
@@ -590,7 +592,8 @@ try{const u=await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{
 if(t.id==='reopen'){await reopenFolder();return}
 if(!loaded)return;
 if(t.dataset.v){view=t.dataset.v;editing=null;render();return}
-if(t.id==='addBtn'){view='clients';editing='new';sel=null;prefill=null;pnote='';render();return}
+if(t.id==='addBtn'){view='clients';editing='new';sel=null;prefill=null;pnote='';mergeId=null;render();return}
+if(t.id==='addLead'){view='clients';editing='new';sel=null;prefill={status:'Lead',lastContact:iso(today)};pnote='';mergeId=null;render();return}
 if(t.id==='loadBtn'){pickApp();return}
 if(t.dataset.open){e.preventDefault();view='clients';sel=t.dataset.open;editing=null;render();return}
 if(t.dataset.id){sel=t.dataset.id;editing=null;render();return}
@@ -601,7 +604,7 @@ if(t.id==='edit'){editing=sel;render();return}
 if(t.dataset.tdone||t.dataset.tdel){const cid=t.dataset.cid||sel,tid=t.dataset.tdone||t.dataset.tdel,before=clients;
 clients=clients.map(c=>c.id!==cid?c:{...c,tasks:t.dataset.tdel?(c.tasks||[]).filter(x=>x.id!==tid):(c.tasks||[]).map(x=>x.id===tid?{...x,done:true,doneOn:iso(today)}:x)});try{await saveData();render()}catch(x){clients=before}return}
 if(t.id==='called'){const before=clients;clients=clients.map(c=>c.id===sel?{...c,status:'Contacted',lastContact:iso(today)}:c);try{await saveData();render()}catch(x){clients=before}return}
-if(t.id==='cancel'){editing=null;prefill=null;pnote='';render();return}
+if(t.id==='cancel'){editing=null;prefill=null;pnote='';mergeId=null;render();return}
 if(t.id==='py'){yr--;render();return}if(t.id==='ny'){yr++;render();return}
 if(t.id==='exportCsv'){const name='clients-'+iso(new Date())+'.csv',where=await store.exportCSV(name,toCSV());$('#iomsg').textContent=`Saved ${clients.length} client${clients.length===1?'':'s'} to ${where==='your Downloads'?'your Downloads ('+name+')':where}.`;return}
 if(t.id==='importCsv'){$('#csvFile').click();return}
@@ -625,9 +628,10 @@ const d=rd.parse(txt),miss=[];d.address=fixPostal(d.address);if(!d.phone)miss.pu
 if(prime!==''){const p=+prime,diff=d.rate!==''?Math.round((d.rate-p)*100)/100:null;d.notes=[d.notes,`Prime when loaded (${fd(today)}): ${p.toFixed(2)}%`+(diff!==null?` — rate ${d.rate}% = prime ${diff<0?'−':'+'} ${Math.abs(diff).toFixed(2)}%`:'')].filter(Boolean).join('\n')}else miss.push('Current prime rate (set it under Settings)');
 if(d.position&&d.position!=='1st'){if(d.prior==='')miss.push('1st mortgage details (lender, balance, rate, maturity)');else if(!d.firstMaturity)miss.push('1st mortgage maturity date');}
 if(!d.lenderType)miss.push('Lender type (A, B or private)');if(!d.position)miss.push('Position');if(!d.rateType)miss.push('Rate type (fixed or variable)');if(d.rateType==='Variable'&&d.spread==='')miss.push('Spread to prime');miss.push('Commission and extra income');if(!d.lawyerName)miss.push('Lawyer details');if(!d.email)miss.push('Email');if(!d.maturity)miss.push('Maturity date');if(!d.value)miss.push('Property value');
-const dup=clients.find(c=>(d.appNo&&c.appNo===d.appNo)||(d.name&&String(c.name).toLowerCase()===d.name.toLowerCase()));
+const dup=clients.find(c=>(d.appNo&&c.appNo===d.appNo)||(d.name&&String(c.name).toLowerCase()===d.name.toLowerCase())||(c.status==='Lead'&&dig(d.phone).length>=10&&dig(c.phone)===dig(d.phone)));
+mergeId=null;let lead=null;if(dup&&dup.status==='Lead'){lead=dup;mergeId=dup.id;for(const[,k]of FIELDS)if((d[k]===''||d[k]==null)&&dup[k]!==''&&dup[k]!=null)d[k]=dup[k];d.status='Active';if(dup.notes&&d.notes!==dup.notes)d.notes=[dup.notes,d.notes].filter(Boolean).join('\n')}
 prefill=d;editing='new';
-pnote=`<div class="banner"><b>Filled from ${esc(rd.name)} ${esc(d.appNo||file.name)}.</b> Check the details, then Save.${got.ocr?'<br><b>Read with text recognition:</b> double-check names, phone numbers, amounts and dates against the document.':''}${dup?`<br><b style="color:var(--brick)">Heads up: ${esc(dup.name)} is already in your clients.</b> Saving adds a second entry.`:''}<ul>${miss.map(x=>'<li>Fill in: '+esc(x)+'</li>').join('')}</ul></div>`;
+pnote=`<div class="banner"><b>Filled from ${esc(rd.name)} ${esc(d.appNo||file.name)}.</b> Check the details, then Save.${got.ocr?'<br><b>Read with text recognition:</b> double-check names, phone numbers, amounts and dates against the document.':''}${lead?`<br><b style="color:var(--green)">This is your lead ${esc(lead.name)}.</b> Saving turns the lead into this client and keeps their follow-ups and notes.`:dup?`<br><b style="color:var(--brick)">Heads up: ${esc(dup.name)} is already in your clients.</b> Saving adds a second entry.`:''}<ul>${miss.map(x=>'<li>Fill in: '+esc(x)+'</li>').join('')}</ul></div>`;
 render()}catch(x){if(box)box.innerHTML=`<div class="banner"><b>Couldn't read that file.</b> ${x&&x.message==='notvel'?'Client Desk can read: '+READERS.map(r=>r.name).join(', ')+'. This file isn\'t one of those yet: send it to Claude to add it.':'Try the original PDF from Velocity or the lender, or a clearer, straight-on photo.'} You can still use + Add client.</div>`}}
 });
 document.addEventListener('submit',async e=>{
@@ -638,13 +642,13 @@ const prev=pw;pw=await makePw(a);unlocked=true;try{await saveData();touch();rend
 if(e.target.id==='tform'){e.preventDefault();const f=e.target,date=f.date.value,note=f.note.value.trim();if(!date||!note)return;const before=clients;
 clients=clients.map(c=>c.id!==sel?c:{...c,tasks:[...(c.tasks||[]),{id:newId(),date,note,done:false}]});try{await saveData();render()}catch(x){clients=before}return}
 if(e.target.id!=='form')return;e.preventDefault();const f=e.target,d={};
-const old=editing==='new'?{}:(clients.find(x=>x.id===editing)||{});
+const old=editing==='new'?(mergeId&&clients.find(x=>x.id===mergeId)||{}):(clients.find(x=>x.id===editing)||{});
 for(const[,k]of FIELDS){if(!f[k]){d[k]=old[k]??'';continue}let v=f[k].value.trim();if(NUM.has(k))v=v.replace(/[$,\s]/g,'');d[k]=NUM.has(k)?(v===''?'':+v):v}
-for(const k of['phone','coPhone','lawyerPhone'])d[k]=fp(d[k]);if(old.tasks)d.tasks=old.tasks;
+for(const k of['phone','coPhone','lawyerPhone'])d[k]=fp(d[k]);if(old.tasks)d.tasks=old.tasks;if(f.fuDate&&f.fuDate.value&&f.fuNote.value.trim())d.tasks=[...(d.tasks||[]),{id:newId(),date:f.fuDate.value,note:f.fuNote.value.trim(),done:false}];
 if(!d.name){$('#ferr').textContent='Enter a client name.';f.name.focus();return}
-const id=editing==='new'?newId():editing;d.id=id;
-const before=clients;clients=editing==='new'?[...clients,d]:clients.map(c=>c.id===id?d:c);
-try{await saveData();sel=id;editing=null;prefill=null;pnote='';render()}catch(x){clients=before;const er=$('#ferr');if(er)er.textContent='Not saved. See the message above.'}
+const id=editing==='new'?(old.id||newId()):editing;d.id=id;
+const before=clients;clients=editing==='new'&&!old.id?[...clients,d]:clients.map(c=>c.id===id?d:c);
+try{await saveData();sel=id;editing=null;prefill=null;pnote='';mergeId=null;render()}catch(x){clients=before;const er=$('#ferr');if(er)er.textContent='Not saved. See the message above.'}
 });
 
 /* ---------- Start ---------- */
