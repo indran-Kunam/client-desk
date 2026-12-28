@@ -62,6 +62,7 @@ main{padding-block:20px 48px}
 .keys div{padding:3px 12px 3px 0;line-height:1.3;font-size:13px}
 .keys span{display:block;font-size:11px;line-height:1.3;color:var(--mute)}
 .keys .tag{display:inline;font-size:11px;margin-left:6px}
+.fu{margin-top:8px;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:rgba(200,16,46,.04)}.fu h3{margin:0 0 4px;font-size:14px}.fut{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:14px}.fut>span{flex:1;min-width:0}.fut .tag{margin-right:4px}.fuadd{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}.fuadd input[name=note]{flex:1;min-width:160px}.fuadd input,.fuadd button{min-height:32px;font-size:14px}.fu details{font-size:13px;color:var(--mute);margin-top:4px}.fu .dn{text-decoration:line-through}
 .mini{min-height:24px;padding:0 8px;font-size:12px;margin-left:6px;border-color:var(--brick);color:var(--brick)}
 .keys b{font-size:13px;line-height:1.3}
 .secs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px 28px;margin-top:16px}
@@ -105,7 +106,7 @@ a{color:inherit}dd a{color:var(--brick);font-weight:600;text-decoration:none}
 .wrap{padding:0 10px}.top .wrap{gap:6px;padding-block:8px}.top h1{font-size:21px}
 .top nav{order:5;width:100%;overflow-x:auto;flex-wrap:nowrap}.top nav button{min-height:34px;padding:0 10px;font-size:14px;flex:none}
 .top #loadBtn,.top #addBtn,.top #lockBtn{min-height:34px;padding:0 10px;font-size:14px}#saved{display:none}
-.stats .wrap{grid-template-columns:repeat(3,minmax(0,1fr));padding:0}.stat{padding:0 8px;height:40px;gap:5px;white-space:normal}.stat span{font-size:11px;line-height:1.15}
+.stats .wrap{grid-template-columns:repeat(4,minmax(0,1fr));padding:0}.stat{padding:0 8px;height:40px;gap:5px;white-space:normal}.stat span{font-size:11px;line-height:1.15}
 main{padding-block:12px 40px}.prof{padding:14px}.app{gap:12px}
 .ptabs{overflow-x:auto}.ptabs button{flex:none;padding:0 12px;min-height:38px}
 .keys{grid-template-columns:repeat(3,minmax(0,1fr))}dl{grid-template-columns:minmax(0,8em) minmax(0,1fr)}
@@ -200,6 +201,10 @@ const V=+c.value,pr=+c.prior||0;
 if(V&&c.amount){const k=st&&today>st?mBetween(st,mat&&today>mat?mat:today):0;o.cur=(bal(c,k)+pr)/V;
 o.balMat=st&&mat?bal(c,mBetween(st,mat)):+c.amount;const yrs=mat&&mat>today?(mat-today)/31557600000:0;o.fut=(o.balMat+pr)/(V*Math.pow(1+growth/100,yrs))}
 o.earned=(+c.commission||0)+(+c.extra||0);return o}
+/* Deal follow-ups: c.tasks=[{id,date,note,done,doneOn}] */
+const openT=c=>(c.tasks||[]).filter(t=>!t.done&&t.date).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+const tdays=t=>days(pd(t.date));
+const ttag=d=>`<span class="tag ${d<=0?'t-now':d<=7?'t-soon':'t-ok'}">${d<0?(-d)+'d late':d===0?'Today':d===1?'Tomorrow':'In '+d+' days'}</span>`;
 const AL={matured:['Matured','t-now'],now:['Call now','t-now'],soon:['Call soon','t-soon'],called:['Called','t-ok'],ok:['OK','t-ok'],done:['Done','t-done']};
 const tag=(a,d)=>a?`<span class="tag ${AL[a][1]}">${AL[a][0]}${a==='soon'?' · '+d+'d':a==='now'?' · '+(d===0?'today':Math.abs(d)+'d late'):''}</span>`:'';
 
@@ -305,24 +310,25 @@ window.addEventListener('focus',refreshIfChanged);document.addEventListener('vis
 
 /* ---------- Views ---------- */
 function stats(){
-let now=0,soon=0,bd=0,mon=0,ytd=0;
+let now=0,soon=0,bd=0,mon=0,ytd=0,fu=0;
 for(const c of clients){const o=calc(c);if(o.alert==='now'||o.alert==='matured')now++;if(o.alert==='soon')soon++;
-for(const b of[o.nb,o.cnb])if(b&&days(b)<=7)bd++;
+for(const b of[o.nb,o.cnb])if(b&&days(b)<=7)bd++;for(const t of openT(c))if(tdays(t)<=0)fu++;
 if(o.st&&o.st.getFullYear()===today.getFullYear()&&o.st<=today){ytd+=o.earned;if(o.st.getMonth()===today.getMonth())mon+=o.earned}}
-const v=[[now,'Call now'],[soon,'Calls due in 30 days'],[bd,'Birthdays in 7 days']];
+const v=[[now,'Call now'],[soon,'Calls due in 30 days'],[bd,'Birthdays in 7 days'],[fu,'Follow-ups due']];
 $('#stats').innerHTML=v.map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${s}</span></div>`).join('')}
 
 function listHTML(){
 const ql=q.toLowerCase().trim(),qd=dig(q);
-let rows=clients.map(c=>({c,o:calc(c)})).filter(({c,o})=>(!ql||[c.name,c.coName,c.address,c.lender,c.email,c.coEmail,c.appNo].some(x=>String(x||'').toLowerCase().includes(ql))||(qd.length>=3&&[c.phone,c.coPhone].some(p=>dig(p).includes(qd))))&&(filt==='all'||(filt==='call'&&['matured','now','soon'].includes(o.alert))||(filt==='bday'&&[o.nb,o.cnb].some(b=>b&&days(b)<=30))||(filt==='close'&&o.st&&o.st>today)));
+let rows=clients.map(c=>({c,o:calc(c)})).filter(({c,o})=>(!ql||[c.name,c.coName,c.address,c.lender,c.email,c.coEmail,c.appNo].some(x=>String(x||'').toLowerCase().includes(ql))||(qd.length>=3&&[c.phone,c.coPhone].some(p=>dig(p).includes(qd))))&&(filt==='all'||(filt==='call'&&['matured','now','soon'].includes(o.alert))||(filt==='bday'&&[o.nb,o.cnb].some(b=>b&&days(b)<=30))||(filt==='close'&&o.st&&o.st>today)||(filt==='todo'&&openT(c).length)));
 const rank={matured:0,now:1,soon:2,called:3,ok:4,'':5,done:6};
 const nbd=({c,o})=>{const l=[[o.nb,c.name,''],[o.cnb,c.coName,'co-applicant']].filter(x=>x[0]).sort((a,b)=>a[0]-b[0]);return l[0]||null};
+if(filt==='todo')rows.sort((a,b)=>openT(a.c)[0].date<openT(b.c)[0].date?-1:1);
 if(filt==='close')rows.sort((a,b)=>a.o.st-b.o.st);
 if(filt==='bday')rows.sort((a,b)=>(nbd(a)?.[0]??1e15)-(nbd(b)?.[0]??1e15));
 else rows.sort((a,b)=>rank[a.o.alert]-rank[b.o.alert]||(a.o.dCall??1e9)-(b.o.dCall??1e9)||String(a.c.name).localeCompare(b.c.name));
 return `<div class="tools"><input id="q" type="search" placeholder="Name or phone" value="${esc(q)}" aria-label="Search clients">
-<div class="chips">${[['all','All'],['call','Calls due'],['bday','Birthdays (30 days)'],['close','Upcoming closings']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${filt===k}">${l}</button>`).join('')}</div></div>
-<div class="rows" role="listbox" aria-label="Clients">${rows.length?rows.map(({c,o})=>`<button class="row" role="option" data-id="${esc(c.id)}" aria-selected="${c.id===sel}"><span><b>${esc(c.name||'Unnamed')}</b><small>${filt==='close'?esc([c.address||c.phone&&fp(c.phone),c.lender,'closes '+fd(o.st)].filter(Boolean).join(' · ')):filt==='bday'&&nbd({c,o})?esc(((x=>x[2]?(String(x[1]||'Co-applicant').split(' ')[0])+' ('+x[2]+')':'Birthday')(nbd({c,o})))+' · '+nbd({c,o})[0].toLocaleDateString('en-CA',{month:'short',day:'numeric'})):esc([c.phone&&fp(c.phone),c.lender,o.mat&&'matures '+fd(o.mat)].filter(Boolean).join(' · '))}</small></span>${filt==='close'?(d=>`<span class="tag t-soon">${d<=1?(d===1?'Tomorrow':'Today'):'In '+d+' days'}</span>`)(days(o.st)):filt==='bday'&&nbd({c,o})?(d=>`<span class="tag t-soon">${d===0?'Today!':d===1?'Tomorrow':'In '+d+' days'}</span>`)(days(nbd({c,o})[0])):tag(o.alert,o.dCall)}</button>`).join(''):`<p style="padding:14px;color:var(--mute)">${clients.length?'No clients match.':'No clients yet. Use “Load application”, “+ Add client”, or import a CSV under Settings.'}</p>`}</div>`}
+<div class="chips">${[['all','All'],['call','Calls due'],['bday','Birthdays (30 days)'],['close','Upcoming closings'],['todo','Follow-ups']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${filt===k}">${l}</button>`).join('')}</div></div>
+<div class="rows" role="listbox" aria-label="Clients">${rows.length?rows.map(({c,o})=>`<button class="row" role="option" data-id="${esc(c.id)}" aria-selected="${c.id===sel}"><span><b>${esc(c.name||'Unnamed')}</b><small>${filt==='todo'?esc(openT(c)[0].note+' · '+fd(pd(openT(c)[0].date))+(openT(c).length>1?' · +'+(openT(c).length-1)+' more':'')):filt==='close'?esc([c.address||c.phone&&fp(c.phone),c.lender,'closes '+fd(o.st)].filter(Boolean).join(' · ')):filt==='bday'&&nbd({c,o})?esc(((x=>x[2]?(String(x[1]||'Co-applicant').split(' ')[0])+' ('+x[2]+')':'Birthday')(nbd({c,o})))+' · '+nbd({c,o})[0].toLocaleDateString('en-CA',{month:'short',day:'numeric'})):esc([c.phone&&fp(c.phone),c.lender,o.mat&&'matures '+fd(o.mat)].filter(Boolean).join(' · '))}</small></span>${filt==='todo'?ttag(tdays(openT(c)[0])):filt==='close'?(d=>`<span class="tag t-soon">${d<=1?(d===1?'Tomorrow':'Today'):'In '+d+' days'}</span>`)(days(o.st)):filt==='bday'&&nbd({c,o})?(d=>`<span class="tag t-soon">${d===0?'Today!':d===1?'Tomorrow':'In '+d+' days'}</span>`)(days(nbd({c,o})[0])):tag(o.alert,o.dCall)}</button>`).join(''):`<p style="padding:14px;color:var(--mute)">${clients.length?'No clients match.':'No clients yet. Use “Load application”, “+ Add client”, or import a CSV under Settings.'}</p>`}</div>`}
 
 function profHTML(){
 const c=clients.find(x=>x.id===sel);
@@ -337,6 +343,9 @@ return `<button class="back" id="back">← All clients</button>
 <div><span>Future LTV</span><b>${pct(o.fut)}</b></div>
 </div>
 ${o.alert==='matured'?`<div class="banner" style="margin-top:8px;font-size:14px">This mortgage passed its maturity date (${esc(fd(o.mat))}). Tap <b>Edit</b> and set Status to <b>Renewed</b> (and enter the new start and maturity dates) or <b>Lost</b>.</div>`:''}
+${(()=>{const op=openT(c),dn=(c.tasks||[]).filter(t=>t.done);return `<div class="fu"><h3>Follow-ups${op.length?' ('+op.length+')':''}</h3>${op.map(t=>`<div class="fut"><span>${ttag(tdays(t))}<b>${esc(fd(pd(t.date)))}</b> — ${esc(t.note)}</span><button class="mini" data-tdone="${esc(t.id)}">Done</button><button class="mini" data-tdel="${esc(t.id)}" aria-label="Delete follow-up" title="Delete">✕</button></div>`).join('')}
+<form id="tform" class="fuadd"><input type="date" name="date" aria-label="Follow-up date" value="${iso(new Date(today.getTime()+7*864e5))}" required><input name="note" aria-label="What to do" placeholder="What to do — e.g. chase appraisal, send docs to lender" required><button class="pri">Add</button></form>
+${dn.length?`<details><summary>${dn.length} done</summary>${dn.map(t=>`<div class="fut"><span class="dn">${esc(fd(pd(t.date)))} — ${esc(t.note)}</span>${t.doneOn?' done '+esc(fd(pd(t.doneOn))):''}<button class="mini" data-tdel="${esc(t.id)}" aria-label="Delete follow-up" title="Delete">✕</button></div>`).join('')}</details>`:''}</div>`})()}
 <div class="ptabs" role="tablist">${[["contact","Contact"],["mortgage","Mortgage"],["commission","Commission"],["lawyer","Lawyer & notes"]].map(([k,l])=>`<button role="tab" data-tab="${k}" aria-selected="${ptab===k}">${l}</button>`).join("")}</div>
 <div class="secs">
 ${ptab==="contact"?`<section><h3>Contact</h3><dl>${rowTel('Phone',c.phone)}${rowMail('Email',c.email)}${row('Birthday',bdTxt(o.nb))}${row('Co-applicant',c.coName)}${rowTel('Co-app. phone',c.coPhone)}${rowMail('Co-app. email',c.coEmail)}${row('Co-app. birthday',bdTxt(o.cnb))}${row('Status',c.status)}${row('Last contact',fd(pd(c.lastContact)))}</dl></section>`:""}
@@ -369,7 +378,9 @@ for(const c of clients){const o=calc(c);if(o.callBy&&o.alert!=='done'&&o.dCall<=
 if(o.fCallBy&&c.status!=='Lost'&&o.fdCall<=90)calls.push({c,o,d:o.fdCall,cb:o.fCallBy,what:'1st mortgage'+(c.firstLender?' ('+c.firstLender+')':'')});
 for(const[b,n,p]of[[o.nb,c.name,c.phone],[o.cnb,c.coName,c.coPhone]])if(b&&days(b)<=30)bds.push({b,n,p,id:c.id})}
 calls.sort((a,b)=>a.d-b.d);bds.sort((a,b)=>a.b-b.b);
+const fus=clients.flatMap(c=>openT(c).filter(t=>tdays(t)<=30).map(t=>({c,t}))).sort((a,b)=>a.t.date<b.t.date?-1:1);
 $('#main').innerHTML=`<div class="two">
+<div class="card"><h2>Deal follow-ups (overdue and next 30 days)</h2><div class="fu" style="border:0;background:none;padding:0">${fus.length?fus.map(({c,t})=>`<div class="fut"><span>${ttag(tdays(t))}<b>${esc(fd(pd(t.date)))}</b> — <a href="#" data-open="${esc(c.id)}">${esc(c.name||'Unnamed')}</a>: ${esc(t.note)}</span><button class="mini" data-tdone="${esc(t.id)}" data-cid="${esc(c.id)}">Done</button></div>`).join(''):'<p>No follow-ups due. Add one from a client\'s profile.</p>'}</div></div>
 <div class="card"><h2>Renewal calls in the next 90 days</h2>${calls.length?`<table class="rt rcall"><thead><tr><th>Client</th><th>Phone</th><th>Which</th><th>Call by</th><th>When</th></tr></thead><tbody>${calls.map(({c,d,cb,what,a})=>`<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.name)}</a></td><td>${c.phone?`<a href="tel:${dig(c.phone)}">${esc(fp(c.phone))}</a>`:''}</td><td>${esc(what)}</td><td>${esc(fd(cb))}</td><td>${tag(a||(d<=0?'now':d<=30?'soon':'ok'),d)}</td></tr>`).join('')}</tbody></table>`:'<p>No renewal calls due in the next 90 days.</p>'}</div>
 <div class="card"><h2>Birthdays in the next 30 days</h2>${bds.length?`<table class="rt rbday"><thead><tr><th>Name</th><th>Phone</th><th>Birthday</th></tr></thead><tbody>${bds.map(x=>`<tr><td><a href="#" data-open="${esc(x.id)}">${esc(x.n)}</a></td><td>${x.p?`<a href="tel:${dig(x.p)}">${esc(fp(x.p))}</a>`:''}</td><td>${esc(fd(x.b))}${days(x.b)===0?' — today!':' — in '+days(x.b)+' days'}</td></tr>`).join('')}</tbody></table>`:'<p>No birthdays in the next 30 days.</p>'}</div></div>`}
 
@@ -587,6 +598,8 @@ if(t.dataset.f){filt=t.dataset.f;render();return}
 if(t.dataset.tab){ptab=t.dataset.tab;render();return}
 if(t.id==='back'){sel=null;render();return}
 if(t.id==='edit'){editing=sel;render();return}
+if(t.dataset.tdone||t.dataset.tdel){const cid=t.dataset.cid||sel,tid=t.dataset.tdone||t.dataset.tdel,before=clients;
+clients=clients.map(c=>c.id!==cid?c:{...c,tasks:t.dataset.tdel?(c.tasks||[]).filter(x=>x.id!==tid):(c.tasks||[]).map(x=>x.id===tid?{...x,done:true,doneOn:iso(today)}:x)});try{await saveData();render()}catch(x){clients=before}return}
 if(t.id==='called'){const before=clients;clients=clients.map(c=>c.id===sel?{...c,status:'Contacted',lastContact:iso(today)}:c);try{await saveData();render()}catch(x){clients=before}return}
 if(t.id==='cancel'){editing=null;prefill=null;pnote='';render();return}
 if(t.id==='py'){yr--;render();return}if(t.id==='ny'){yr++;render();return}
@@ -622,10 +635,12 @@ if(e.target.id==='unlockForm'){e.preventDefault();const v=e.target.pass.value;if
 if(e.target.id==='pwForm'){e.preventDefault();const a=e.target.p1.value,b=e.target.p2.value,er=$('#pwerr');
 if(a.length<6){er.textContent='Use at least 6 characters.';return}if(a!==b){er.textContent='The two passwords don\'t match.';return}
 const prev=pw;pw=await makePw(a);unlocked=true;try{await saveData();touch();render();const n=$('#pwerr');if(n){n.style.color='var(--green)';n.textContent='Password saved.'}}catch(x){pw=prev}return}
+if(e.target.id==='tform'){e.preventDefault();const f=e.target,date=f.date.value,note=f.note.value.trim();if(!date||!note)return;const before=clients;
+clients=clients.map(c=>c.id!==sel?c:{...c,tasks:[...(c.tasks||[]),{id:newId(),date,note,done:false}]});try{await saveData();render()}catch(x){clients=before}return}
 if(e.target.id!=='form')return;e.preventDefault();const f=e.target,d={};
 const old=editing==='new'?{}:(clients.find(x=>x.id===editing)||{});
 for(const[,k]of FIELDS){if(!f[k]){d[k]=old[k]??'';continue}let v=f[k].value.trim();if(NUM.has(k))v=v.replace(/[$,\s]/g,'');d[k]=NUM.has(k)?(v===''?'':+v):v}
-for(const k of['phone','coPhone','lawyerPhone'])d[k]=fp(d[k]);
+for(const k of['phone','coPhone','lawyerPhone'])d[k]=fp(d[k]);if(old.tasks)d.tasks=old.tasks;
 if(!d.name){$('#ferr').textContent='Enter a client name.';f.name.focus();return}
 const id=editing==='new'?newId():editing;d.id=id;
 const before=clients;clients=editing==='new'?[...clients,d]:clients.map(c=>c.id===id?d:c);
