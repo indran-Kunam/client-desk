@@ -557,6 +557,22 @@ const term=(t.match(/(\d{1,3})\s*Months?\s*(Closed|Open)/i)||[]);
 return {names,lender:'Equitable Bank',no:xm(/^\s*(\d{5,9})\b/m,t),address:addr,balance:xnum(bal[2]),balanceDate:xdt(bal[1]),
  rate:xnum(xm(/Annual Interest Rate[\s\S]{0,80}?(\d{1,2}\.\d{1,3})\s*%/i,t)),rateType:type?(/Fixed/i.test(type)?'Fixed':'Variable'):'',
  payment:xnum(xm(/Principal and interest payment\s*\$?\s*([\d,]+\.\d{2})/i,t)),maturity:xdt(xm(new RegExp('Maturity Date:?[\\s\\S]{0,40}?'+XDATE),t)),term:term[1]?term[1]+' months '+term[2].toLowerCase():''}}
+/* Home Trust 'Mortgage Loan Commitment Letter of Approval' (often a ScanSnap scan → OCR). B lender. Maturity = interest adjustment date + term. */
+function parseHomeTrust(t){
+const D=new RegExp(XDATE),dt=lab=>xdt(xm(new RegExp(lab+'[^\\n]{0,20}?'+XDATE,'i'),t));
+const type=xm(/Mortgage Type:?\s*([^\n]+)/i,t),no=xm(/Mortgage Loan Number:?\s*(\d{5,})/i,t);
+const termM=xnum(xm(/Term\s*\(Months\):?\s*(\d{1,3})/i,t)),amM=xnum(xm(/Amortization\s*\(Months\):?\s*(\d{1,3})/i,t));
+const adv=dt('Date of Advance'),iad=dt('Interest Adjustment Date'),pay=xm(/Monthly Payment\S*:?\s*\$\s*([\d,]+\.\d{2})/i,t),date=xm(new RegExp('Date:\\s*'+XDATE),t);
+const pos=/\bSecond\b/i.test(type)?'2nd':/\bThird\b/i.test(type)?'3rd':'1st',pr=type.match(/Prime\s*([+\-−–])\s*([\d.]+)/i);
+const clean=n=>n.replace(/^(Mr|Mrs|Ms|Miss|Dr)\.?\s+/i,'').trim();
+return{name:clean(xm(/Borrower:\s*(.+)/,t)),phone:'',email:'',birthday:'',coName:clean(xm(/Co-Borrower\(s\):?\s*(.+)/i,t)),coPhone:'',coEmail:'',coBirthday:'',
+status:'Active',lastContact:iso(today),lender:'Home Trust',lenderType:'B lender',position:pos,
+amount:xnum(xm(/Principal Amount:?\s*\$\s*([\d,]+(?:\.\d{2})?)/i,t)),rate:xnum(xm(/Annual Interest Rate:?\s*(\d{1,2}\.\d{1,3})\s*%/i,t)),
+rateType:/Fixed/i.test(type)?'Fixed':/Variable|Adjustable|Prime/i.test(type)?'Variable':'',spread:pr?(pr[1]==='+'?1:-1)*+pr[2]:'',
+termYrs:termM?Math.round(termM/12*100)/100:'',amort:amM?Math.round(amM/12*100)/100:'',start:adv,maturity:iad&&termM?iso(addM(pd(iad),termM)):'',
+value:'',prior:'',dealType:'',appNo:no,address:xm(/Property Address:?\s*([^\n]+)/i,t).replace(/^\(?\s*the\s*[“"']?Property[”"']?\s*\)?\s*/i,'').trim(),
+lawyerName:'',lawyerFirm:'',lawyerPhone:'',lawyerEmail:'',commission:'',extra:'',extraSource:'',
+notes:['Home Trust commitment '+no+(date?' dated '+date:''),/CLOSED/i.test(type)?'closed':/OPEN/i.test(type)?'open':'',pay?'monthly payment $'+pay+' (P&I)':'',iad?'interest adjustment '+fd(pd(iad))+'; maturity worked out as IAD + '+termM+' months':''].filter(Boolean).join(' · ')}}
 function parseEquitable(t){
 const A=t.slice(Math.max(0,t.indexOf('Mortgage Loan Details')),t.indexOf('B. STANDARD')>0?t.indexOf('B. STANDARD'):undefined);
 const no=xm(/Mortgage Loan Number:\s*(\d+)/,t),pos=xm(/registered as a (first|second|third) mortgage/i,t).toLowerCase();
@@ -610,6 +626,7 @@ notes:['IC Savings commitment '+deal+(rowVal(t,'COMMITMENT DATE',D)?' dated '+ro
 /* Supported documents for "Load application". To add a lender: write parseXxx(text) returning the same fields, and add a line here. */
 const READERS=[
 {name:'Equitable Bank annual mortgage statement',first:true,test:t=>/Annual Mortgage Statement/i.test(t)&&/Equitable/i.test(t),parse:parseEqStatement},
+{name:'Home Trust commitment letter',test:t=>/Home\s*Trust/i.test(t)&&/Commitment/i.test(t),parse:parseHomeTrust},
 {name:'Equitable Bank commitment letter',test:t=>/Mortgage Loan Commitment/i.test(t)&&/Equitable Bank/i.test(t),parse:parseEquitable},
 {name:'Community Trust commitment letter',test:t=>/Community\s*Trust/i.test(t)&&/Commitment/i.test(t)&&/LOAN AMOUNT/i.test(t),parse:parseCommunityTrust},
 {name:'IC Savings commitment letter',ocr:true,test:t=>/Canadian\s*[$S]avings|\bI[Cc]\s*[$S]avings/i.test(t)&&/COMMITMENT/i.test(t),parse:parseICSavings},
