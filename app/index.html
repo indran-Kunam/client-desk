@@ -578,15 +578,15 @@ const A=t.slice(Math.max(0,t.indexOf('Mortgage Loan Details')),t.indexOf('B. STA
 const no=xm(/Mortgage Loan Number:\s*(\d+)/,t),pos=xm(/registered as a (first|second|third) mortgage/i,t).toLowerCase();
 const addr=(t.match(/Property Address:\s*([^\n]+)\n([^\n]+)/)||[]).slice(1,3).join(' ').replace(/\s*\(the.*$/,'').replace(/,?\s*CAN(ADA)?\s*$/i,'').replace(/\s+/g,' ').trim();
 const fixed=/fixed for the Term/i.test(A),pr=A.match(/Prime(?: Rate)?\s*([+\-−–])\s*([\d.]+)\s*%/i);
-const termM=xnum(xm(/Term\s+(\d+)\s*months/i,A)),termY=xnum(xm(/Term\s+(\d+)\s*years?/i,A)),amM=xnum(xm(/Amortization Period\s+(\d+)\s*months/i,A)),amY=xnum(xm(/Amortization Period\s+(\d+)\s*years?/i,A));
+const termM=xnum(xm(/Term\s+(?:Regular Payment\s+)?(\d+)\s*months/i,A)),termY=xnum(xm(/Term\s+(?:Regular Payment\s+)?(\d+)\s*years?/i,A)),amM=xnum(xm(/Amortization Period(?:\s+Total Regular Payment)?\s+(\d+)\s*months/i,A)),amY=xnum(xm(/Amortization Period(?:\s+Total Regular Payment)?\s+(\d+)\s*years?/i,A));
 const pay=xm(/Regular Payment\S*\s*\$([\d,.]+)/,A),date=xm(new RegExp('Date:\\s*'+XDATE),t);
 const deal=/existing mortgage\(s\)\s*is\/are to be discharged/i.test(t)?'Refinance':/purchase price/i.test(t)?'Purchase':'';
 return{name:xm(/Borrower:\s*(.+?)(?:\s+Date:|\n)/,t),phone:'',email:'',birthday:'',coName:xm(/Co-Borrower\(s\):\s*(.+?)(?:\s+Property Address:|\n)/,t),coPhone:'',coEmail:'',coBirthday:'',
 status:'Active',lastContact:iso(today),lender:'Equitable Bank',lenderType:'B lender',position:{first:'1st',second:'2nd',third:'3rd'}[pos]||'1st',
-amount:xnum(xm(/Principal Amount\s*\$([\d,.]+)/,A)),rate:xnum(xm(/(\d{1,2}\.\d{1,3})\s*%/,A)),rateType:fixed?'Fixed':pr?'Variable':'',spread:pr?(pr[1]==='+'?1:-1)*+pr[2]:'',
+amount:xnum(xm(/Principal Amount(?:\s+Interest Adjustment Date)?\s*\$([\d,.]+)/,A)),rate:xnum(xm(/(\d{1,2}\.\d{1,3})\s*%/,A)),rateType:fixed?'Fixed':pr?'Variable':'',spread:pr?(pr[1]==='+'?1:-1)*+pr[2]:'',
 termYrs:termM?Math.round(termM/12*100)/100:termY,amort:amM?Math.round(amM/12*100)/100:amY,
-start:xdt(xm(new RegExp('Date of Advance\\s+'+XDATE),A)),maturity:xdt(xm(new RegExp('Maturity Date\\s+'+XDATE),A)),
-value:xnum(xm(/market value of not less than\s*\$([\d,.]+)/i,t)),prior:'',dealType:deal,appNo:no,address:addr,
+start:xdt(xm(new RegExp('Date of Advance\\s+'+XDATE),A)),maturity:xdt(xm(new RegExp('Maturity Date\\s+(?:[\\d.]+%,?\\s+)?'+XDATE),A)),
+value:xnum(xm(/market value of not less than\s*\$([\d,]+(?:\.\d+)?)/i,t)),prior:'',dealType:deal,appNo:no,address:addr,
 lawyerName:'',lawyerFirm:'',lawyerPhone:'',lawyerEmail:'',commission:'',extra:'',extraSource:'',
 notes:['Equitable Bank commitment '+no+(date?' dated '+date:''),pay?'regular payment $'+pay:'',(pp=>pp?'prepayment: '+pp.replace(/\s+/g,' '):'')(xm(/Prepayment Privilege\s+([\s\S]{0,160}?charge)/i,A))].filter(Boolean).join(' · ')}}
 const xmdy=s=>{const m=String(s||'').match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})/);return m?m[3]+'-'+m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0'):''};
@@ -623,13 +623,46 @@ value:amount&&ltv>0?Math.round(amount/(ltv/100)):'',prior:'',dealType:/purchase/
 appNo:deal,address:sa.replace(/\s+Canada\b.*$/i,'').replace(/\s+Solicitor to confirm.*$/i,'').trim(),
 lawyerName:'',lawyerFirm:'',lawyerPhone:'',lawyerEmail:'',commission:'',extra:'',extraSource:'',
 notes:['IC Savings commitment '+deal+(rowVal(t,'COMMITMENT DATE',D)?' dated '+rowVal(t,'COMMITMENT DATE',D):''),lt,pay?'payment $'+pay+' '+(xm(/PAYMENT FREQUENCY:?\s*(\w+)/i,t)||'').toLowerCase():'',ltv?'LTV '+ltv+'%':'',fee?'lender commitment fee $'+fee:''].filter(Boolean).join(' · ')}}
+/* Older Filogix Expert application (Mortgage Summary + MORTGAGE APPLICATION pages with APPLICANT / FINANCING / PROPERTY sections).
+   Values can land on the line before or after their label, so sections are searched, not exact lines. */
+const isFilogix=t=>/MORTGAGE APPLICATION/.test(t)&&/Total Mortgage Amount/i.test(t)&&/^APPLICANT\b/m.test(t)&&!/Applicant Details:/i.test(t);
+function parseFilogix(t){
+const FD='([A-Z][a-z]{2}-\\d{1,2}-\\d{2,4})',fdt=s=>{const r=String(s).match(/^([A-Z][a-z]{2})-(\d{1,2})-(\d{2,4})$/);return r?xdt(`${r[1]} ${r[2]}, ${r[3].length===2?'20'+r[3]:r[3]}`):''};
+const PC=/^(?:Property Address:\s*)?(.*\b[A-Z]\d[A-Z]\s*\d[A-Z]\d)\b/,$$='\\$\\s*([\\d,]+(?:\\.\\d+)?)',amt=(l,s)=>{const v=xnum(xm(new RegExp(l+':[ \\t]*'+$$),s));return v||''};
+const fi=t.search(/^FINANCING\s*$/m),pi=t.search(/^PROPERTY\s*$/m),ai=t.search(/^APPLICANT\b/m);
+const sum=t.slice(0,ai),F=fi<0?'':t.slice(fi,pi>fi?pi:undefined),P=pi<0?'':t.slice(pi);
+const ap=[];
+for(const b of t.slice(ai,fi>ai?fi:undefined).split(/^(?=APPLICANT\b)/m)){
+const name=xm(/^Name:[ \t]*\n?[ \t]*([^\n]+)/m,b).replace(/^(Mr|Mrs|Ms|Miss|Dr)\.?\s+/i,''),head=b.split(/Current Employer:/)[0];
+if(!name||/:/.test(name)||ap.some(a=>a.name===name))continue;
+const ph=l=>xm(new RegExp(l+' Phone:\\s*(\\(?\\d{3}\\)?[-. ]?\\d{3}[-. ]?\\d{4})'),head);
+ap.push({name,phone:ph('Cell')||ph('Home')||ph('Work'),email:xm(/([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/,head),dob:fdt(xm(new RegExp('Date of Birth:\\s*'+FD),head))})}
+const a0=ap[0]||{},a1=ap[1]||{};
+const pl=P.split('\n'),k=pl.findIndex(l=>/Property Address:/.test(l)),address=[k,k-1,k+1].map(i=>xm(PC,pl[i]||'')).find(Boolean)||'';
+const shown=xm(/Lender:\s*(.*?)\s*(?:Product Name:|$)/m,F),lender=/pre-?approval|^n\/?a$|^tbd$/i.test(shown)?'':shown;
+const purpose=xm(/Purpose:\s*(.*?)\s*(?:Closing Date:|$)/m,F),mt=xm(/Mortgage Type:\s*(First|Second|Third)/i,F).toLowerCase();
+const tm=F.match(/Term:\s*(\d+)\s*(Year|Month)/i),start=fdt(xm(new RegExp(FD),F)),termYrs=tm?(/month/i.test(tm[2])?+tm[1]/12:+tm[1]):'';
+const rt=xm(/Rate Type:\s*([A-Za-z]+)/,F),amount=amt('Total Mortgage Amount',F),rate=xnum(xm(/Net Rate:\s*([\d.]+)%/,F));
+const no=xm(/\bE[SD]T\b[^\n]*?\b([A-Z]{2,6}-\d{2,8})\s*$/m,t),on=xm(new RegExp('^'+FD+'\\s+\\d{1,2}:\\d\\d','m'),t);
+const sol=t.match(/Solicitor Name:[ \t]*(.*?)[ \t]*Firm:[ \t]*([^\n]*)/)||[],solSec=xm(/^SOLICITOR\s*$([\s\S]*?)^COMMENTS/m,t),prod=xm(/Product Name:\s*(.*?)\s*(?:Loan Type:|$)/m,F);
+return{name:a0.name||'',phone:fp(a0.phone),email:a0.email||'',birthday:a0.dob||'',coName:a1.name||'',coPhone:fp(a1.phone),coEmail:a1.email||'',coBirthday:a1.dob||'',
+status:'Active',lastContact:iso(today),lender,lenderType:/private|\bmic\b|investment/i.test(lender)?'Private (C lender)':'',position:{first:'1st',second:'2nd',third:'3rd'}[mt]||'',
+rateType:/fix/i.test(rt)?'Fixed':/var|adj|float/i.test(rt)?'Variable':'',amount,rate,spread:'',termYrs,
+amort:/Interest Only/i.test(F)?'':xnum(xm(/Amortization:\s*(\d+)\s*Year/i,sum)||xm(/Term:\s*\d+\s*(?:Year|Month)s?\s+(\d+)\s*Year/i,F)),
+start,maturity:start&&termYrs?iso(addM(pd(start),Math.round(termYrs*12))):'',
+value:amt('Appraised Value',P)||amt('Purchase Price',P)||amt('Estimated Value',P)||amt('Purchase/Value',F),
+prior:mt&&mt!=='first'?amt('1st Mortgage',sum.split('VALUATION')[0]):'',
+dealType:/purchase/i.test(purpose)?'Purchase':/refinanc|equity/i.test(purpose)?'Refinance':/renew/i.test(purpose)?'Renewal':/switch|transfer/i.test(purpose)?'Switch/Transfer':'',
+appNo:no,address,lawyerName:sol[1]||'',lawyerFirm:sol[2]||'',lawyerPhone:fp(xm(/Phone Number:\s*([\d(][\d() .-]{8,})/,solSec)),lawyerEmail:'',commission:'',extra:'',extraSource:'',
+notes:['Filogix application'+(no?' '+no:'')+(on?' dated '+fd(pd(fdt(on))):''),prod,shown&&!lender?'application says "'+shown+'", so these are the requested terms, not the lender\'s final ones':'',ap.length>2?'other applicants: '+ap.slice(2).map(a=>a.name).join(', '):''].filter(Boolean).join(' · ')}}
 /* Supported documents for "Load application". To add a lender: write parseXxx(text) returning the same fields, and add a line here. */
 const READERS=[
 {name:'Equitable Bank annual mortgage statement',first:true,test:t=>/Annual Mortgage Statement/i.test(t)&&/Equitable/i.test(t),parse:parseEqStatement},
 {name:'Home Trust commitment letter',test:t=>/Home\s*Trust/i.test(t)&&/Commitment/i.test(t),parse:parseHomeTrust},
-{name:'Equitable Bank commitment letter',test:t=>/Mortgage Loan Commitment/i.test(t)&&/Equitable Bank/i.test(t),parse:parseEquitable},
+{name:'Equitable Bank commitment letter',test:t=>/Mortgage Loan (?:and HELOC )?Commitment/i.test(t)&&/Equitable Bank/i.test(t),parse:parseEquitable},
 {name:'Community Trust commitment letter',test:t=>/Community\s*Trust/i.test(t)&&/Commitment/i.test(t)&&/LOAN AMOUNT/i.test(t),parse:parseCommunityTrust},
 {name:'IC Savings commitment letter',ocr:true,test:t=>/Canadian\s*[$S]avings|\bI[Cc]\s*[$S]avings/i.test(t)&&/COMMITMENT/i.test(t),parse:parseICSavings},
+{name:'Filogix application',test:isFilogix,parse:parseFilogix},
 {name:'Velocity application',test:t=>/Mortgage Request|Applicant Deta.{1,3}s|MORTGAGE APPLICATION/i.test(t),parse:t=>parseApp(t)}];
 
 /* ---------- Events ---------- */
@@ -691,10 +724,10 @@ const box=document.querySelector('.prof');if(box)box.innerHTML='<p>Reading the a
 try{const say=m=>{const bx=document.querySelector('.prof');if(bx)bx.innerHTML='<p>'+esc(m)+'</p>'};let got=await docText(file,say),rd=READERS.find(r=>r.test(got.text));if(rd&&rd.ocr&&!got.ocr){got=await docText(file,say,true);rd=READERS.find(r=>r.test(got.text))||rd}const txt=got.text;if(!rd)throw new Error('notvel');
 if(rd.first){const S=rd.parse(txt);S.address=fixPostal(S.address.replace(/\s*;\s*/g,', '));stmt={S,name:rd.name,ocr:got.ocr,file:file.name};
  const m=stmtMatch(S);stmtFill(m&&m.position&&m.position!=='1st'&&m.lender?'first':'own');return}
-const d=rd.parse(txt),miss=[];d.address=fixPostal(d.address);if(!d.phone)miss.push('Phone');if(!d.birthday)miss.push('Birthday');
+const d=rd.parse(txt),miss=[];if(!d.name&&!d.amount&&!d.birthday)throw new Error('notvel');d.address=fixPostal(d.address);if(!d.phone)miss.push('Phone');if(!d.birthday)miss.push('Birthday');
 if(prime!==''){const p=+prime,diff=d.rate!==''?Math.round((d.rate-p)*100)/100:null;d.notes=[d.notes,`Prime when loaded (${fd(today)}): ${p.toFixed(2)}%`+(diff!==null?` — rate ${d.rate}% = prime ${diff<0?'−':'+'} ${Math.abs(diff).toFixed(2)}%`:'')].filter(Boolean).join('\n')}else miss.push('Current prime rate (set it under Settings)');
 if(d.position&&d.position!=='1st'){if(d.prior==='')miss.push('1st mortgage details (lender, balance, rate, maturity)');else if(!d.firstMaturity)miss.push('1st mortgage maturity date');}
-if(!d.lenderType)miss.push('Lender type (A, B or private)');if(!d.position)miss.push('Position');if(!d.rateType)miss.push('Rate type (fixed or variable)');if(d.rateType==='Variable'&&d.spread==='')miss.push('Spread to prime');miss.push('Commission and extra income');if(!d.lawyerName)miss.push('Lawyer details');if(!d.email)miss.push('Email');if(!d.maturity)miss.push('Maturity date');if(!d.value)miss.push('Property value');
+if(!d.amount)miss.push('Mortgage amount');if(!d.termYrs)miss.push('Term');if(!d.lender)miss.push('Lender');if(!d.lenderType)miss.push('Lender type (A, B or private)');if(!d.position)miss.push('Position');if(!d.rateType)miss.push('Rate type (fixed or variable)');if(d.rateType==='Variable'&&d.spread==='')miss.push('Spread to prime');miss.push('Commission and extra income');if(!d.lawyerName)miss.push('Lawyer details');if(!d.email)miss.push('Email');if(!d.maturity)miss.push('Maturity date');if(!d.value)miss.push('Property value');
 const dup=clients.find(c=>(d.appNo&&c.appNo===d.appNo)||(d.name&&String(c.name).toLowerCase()===d.name.toLowerCase())||(c.status==='Lead'&&dig(d.phone).length>=10&&dig(c.phone)===dig(d.phone)));
 mergeId=null;let lead=null;if(dup&&dup.status==='Lead'){lead=dup;mergeId=dup.id;for(const[,k]of FIELDS)if((d[k]===''||d[k]==null)&&dup[k]!==''&&dup[k]!=null)d[k]=dup[k];d.status='Active';if(dup.notes&&d.notes!==dup.notes)d.notes=[dup.notes,d.notes].filter(Boolean).join('\n')}
 prefill=d;editing='new';
