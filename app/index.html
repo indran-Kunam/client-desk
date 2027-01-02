@@ -593,7 +593,7 @@ const xmdy=s=>{const m=String(s||'').match(/(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\
 function parseCommunityTrust(t){
 const MDY='(\\d{1,2}\\s*/\\s*\\d{1,2}\\s*/\\s*\\d{4})',no=xm(/Loan Number:?\s*(\d+)/i,t);
 const after=t.split(/Loan Number:?\s*\d+\s*\n/i)[1]||'',lines=after.split('\n').map(x=>x.trim()).filter(Boolean);
-const names=lines[0]&&!/\d/.test(lines[0])?lines[0].split(/\s*(?:&|\band\b|,)\s*/i).filter(Boolean):[];
+const names=[];for(const l of lines.slice(0,5)){if(/\d/.test(l)||/Commitment|Mortgage|Dear|Re:/i.test(l))break;names.push(...l.split(/\s*(?:&|\band\b|,)\s*/i).filter(Boolean))}
 const pos=xm(/application for a (First|Second|Third) Charge/i,t).toLowerCase(),term=xm(/TERM:?\s*([^\n]+)/,t),tY=xnum(xm(/(\d+(?:\.\d+)?)\s*Years?/i,term));
 const date=xm(/\n([A-Z][a-z]+ \d{1,2}, \d{4})\n/,t),pi=xm(/MONTHLY P&I PAYMENT:?\s*\$([\d,.]+)/i,t);
 return{name:names[0]||'',phone:'',email:'',birthday:'',coName:names[1]||'',coPhone:'',coEmail:'',coBirthday:'',
