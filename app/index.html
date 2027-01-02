@@ -531,6 +531,17 @@ const xm=(re,s)=>{const r=String(s).match(re);return r?r[1].trim():''};
 const xnum=s=>s?+String(s).replace(/[$,]/g,''):'';
 const xdt=s=>{if(!s)return'';const d=new Date(String(s).replace(/\bSept\b/i,'Sep').replace(/,?\s+(\d{4})$/,', $1'));return isNaN(d)?'':iso(d)};
 const XDATE='([A-Z][a-z]{2,8}\\.?\\s+\\d{1,2},?\\s+\\d{4})';
+/* Equitable Bank Annual Mortgage Statement (usually a ScanSnap scan → OCR). Used as the 1st mortgage of a 2nd-position client. */
+function parseEqStatement(t){
+const L=t.split('\n').map(x=>x.trim()).filter(Boolean),h=L.findIndex(x=>/Annual Mortgage Statement/i.test(x));
+const names=[];for(let i=h+1;i<L.length&&i<h+5;i++){if(/^\d/.test(L[i])||/Mortgage|Statement|Address/i.test(L[i]))break;if(/^[A-Z][A-Za-z'\-]+(\s+[A-Z][A-Za-z'\-\.]+)+$/.test(L[i]))names.push(L[i])}
+const addr=xm(/Property Address:?\s*\n?\s*([^\n]*?\b(?:ON|Ontario)\b(?:\s*[A-Z]\d[A-Z]\s?\d[A-Z]\d)?)/i,t).trim();
+const bal=t.match(/Closing Principal Balance on\s*([A-Z][a-z]+\.?\s+\d{1,2},?\s+\d{4}):?\s*\$?\s*([\d,]+\.\d{2})/i)||[];
+const type=xm(/Mortgage Type:?[^\n]*\n?[^\n]*?\b(Fixed|Variable|Adjustable)\b/i,t)||xm(/\b(Fixed|Variable|Adjustable)\s+Rat/i,t);
+const term=(t.match(/(\d{1,3})\s*Months?\s*(Closed|Open)/i)||[]);
+return {names,lender:'Equitable Bank',no:xm(/^\s*(\d{5,9})\b/m,t),address:addr,balance:xnum(bal[2]),balanceDate:xdt(bal[1]),
+ rate:xnum(xm(/Annual Interest Rate[\s\S]{0,80}?(\d{1,2}\.\d{1,3})\s*%/i,t)),rateType:type?(/Fixed/i.test(type)?'Fixed':'Variable'):'',
+ payment:xnum(xm(/Principal and interest payment\s*\$?\s*([\d,]+\.\d{2})/i,t)),maturity:xdt(xm(new RegExp('Maturity Date:?[\\s\\S]{0,40}?'+XDATE),t)),term:term[1]?term[1]+' months '+term[2].toLowerCase():''}}
 function parseEquitable(t){
 const A=t.slice(Math.max(0,t.indexOf('Mortgage Loan Details')),t.indexOf('B. STANDARD')>0?t.indexOf('B. STANDARD'):undefined);
 const no=xm(/Mortgage Loan Number:\s*(\d+)/,t),pos=xm(/registered as a (first|second|third) mortgage/i,t).toLowerCase();
@@ -583,6 +594,7 @@ lawyerName:'',lawyerFirm:'',lawyerPhone:'',lawyerEmail:'',commission:'',extra:''
 notes:['IC Savings commitment '+deal+(rowVal(t,'COMMITMENT DATE',D)?' dated '+rowVal(t,'COMMITMENT DATE',D):''),lt,pay?'payment $'+pay+' '+(xm(/PAYMENT FREQUENCY:?\s*(\w+)/i,t)||'').toLowerCase():'',ltv?'LTV '+ltv+'%':'',fee?'lender commitment fee $'+fee:''].filter(Boolean).join(' · ')}}
 /* Supported documents for "Load application". To add a lender: write parseXxx(text) returning the same fields, and add a line here. */
 const READERS=[
+{name:'Equitable Bank annual mortgage statement',first:true,test:t=>/Annual Mortgage Statement/i.test(t)&&/Equitable/i.test(t),parse:parseEqStatement},
 {name:'Equitable Bank commitment letter',test:t=>/Mortgage Loan Commitment/i.test(t)&&/Equitable Bank/i.test(t),parse:parseEquitable},
 {name:'Community Trust commitment letter',test:t=>/Community\s*Trust/i.test(t)&&/Commitment/i.test(t)&&/LOAN AMOUNT/i.test(t),parse:parseCommunityTrust},
 {name:'IC Savings commitment letter',ocr:true,test:t=>/Canadian\s*[$S]avings|\bI[Cc]\s*[$S]avings/i.test(t)&&/COMMITMENT/i.test(t),parse:parseICSavings},
@@ -644,6 +656,16 @@ if(t.id==='appFile'){const file=t.files[0];t.value='';if(!file)return;
 view='clients';sel=null;editing=null;render();
 const box=document.querySelector('.prof');if(box)box.innerHTML='<p>Reading the application…</p>';
 try{const say=m=>{const bx=document.querySelector('.prof');if(bx)bx.innerHTML='<p>'+esc(m)+'</p>'};let got=await docText(file,say),rd=READERS.find(r=>r.test(got.text));if(rd&&rd.ocr&&!got.ocr){got=await docText(file,say,true);rd=READERS.find(r=>r.test(got.text))||rd}const txt=got.text;if(!rd)throw new Error('notvel');
+if(rd.first){const S=rd.parse(txt),norm=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');S.address=fixPostal(S.address);
+ const key=S.address.match(/^\s*(\d+)\s+([A-Za-z]+)/),tgt=(key&&clients.find(c=>norm(c.address).startsWith(norm(key[1]+key[2]))))||clients.find(c=>S.names.some(n=>[c.name,c.coName].some(m=>m&&norm(m)===norm(n))));
+ const F=Object.fromEntries(Object.entries({firstLender:S.lender,prior:S.balance,firstRate:S.rate,firstRateType:S.rateType,firstPayment:S.payment,firstMaturity:S.maturity}).filter(([,v])=>v!==''&&v!=null));
+ const note=`1st mortgage ${S.lender}${S.no?' #'+S.no:''}: balance ${money(S.balance)}${S.balanceDate?' on '+fd(pd(S.balanceDate)):''} (annual statement)${S.term?', '+S.term+' term':''}.`;
+ let d;if(tgt){d={...tgt,...F};if(!d.position||d.position==='1st')d.position='2nd';d.notes=[tgt.notes,note].filter(Boolean).join('\n');mergeId=tgt.id}
+ else{d={status:'Active',lastContact:iso(today),name:S.names[0]||'',coName:S.names[1]||'',address:S.address,position:'2nd',...F,notes:note};mergeId=null}
+ const old=S.balanceDate&&days(pd(S.balanceDate))<-400,gone=S.maturity&&pd(S.maturity)<today;
+ prefill=d;editing='new';ptab='mortgage';
+ pnote=`<div class="banner"><b>Filled the 1st mortgage from ${esc(rd.name)}${S.no?' #'+esc(S.no):''}.</b> ${tgt?`Added to <b>${esc(tgt.name)}</b> (matched by ${key&&norm(tgt.address).startsWith(norm(key[1]+key[2]))?'property address':'name'}) — only the 1st-mortgage boxes changed. Check them, then Save.`:'No client with this property or name was found, so this starts a <b>new client</b> (2nd position). If the deal is already in Client Desk under another name or address, press Cancel and tell Claude.'}${got.ocr?'<br><b>Read with text recognition:</b> double-check the amounts and dates against the statement.':''}${old||gone?`<br><b style="color:var(--brick)">This statement looks old${S.balanceDate?' (balance on '+esc(fd(pd(S.balanceDate)))+')':''}${gone?' and the 1st mortgage matured '+esc(fd(pd(S.maturity))):''}.</b> Use the latest statement or renewal letter for current numbers.`:''}</div>`;
+ render();return}
 const d=rd.parse(txt),miss=[];d.address=fixPostal(d.address);if(!d.phone)miss.push('Phone');if(!d.birthday)miss.push('Birthday');
 if(prime!==''){const p=+prime,diff=d.rate!==''?Math.round((d.rate-p)*100)/100:null;d.notes=[d.notes,`Prime when loaded (${fd(today)}): ${p.toFixed(2)}%`+(diff!==null?` — rate ${d.rate}% = prime ${diff<0?'−':'+'} ${Math.abs(diff).toFixed(2)}%`:'')].filter(Boolean).join('\n')}else miss.push('Current prime rate (set it under Settings)');
 if(d.position&&d.position!=='1st'){if(d.prior==='')miss.push('1st mortgage details (lender, balance, rate, maturity)');else if(!d.firstMaturity)miss.push('1st mortgage maturity date');}
