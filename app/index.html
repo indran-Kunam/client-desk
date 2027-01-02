@@ -531,6 +531,21 @@ const xm=(re,s)=>{const r=String(s).match(re);return r?r[1].trim():''};
 const xnum=s=>s?+String(s).replace(/[$,]/g,''):'';
 const xdt=s=>{if(!s)return'';const d=new Date(String(s).replace(/\bSept\b/i,'Sep').replace(/,?\s+(\d{4})$/,', $1'));return isNaN(d)?'':iso(d)};
 const XDATE='([A-Z][a-z]{2,8}\\.?\\s+\\d{1,2},?\\s+\\d{4})';
+/* A loaded mortgage statement can be the client's OWN mortgage ('own') or the 1st mortgage ahead of a 2nd ('first'); the banner lets him switch. */
+let stmt=null;
+const snorm=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function stmtMatch(S){const k=S.address.match(/^\s*(\d+)\s+([A-Za-z]+)/);return (k&&clients.find(c=>snorm(c.address).startsWith(snorm(k[1]+k[2]))))||clients.find(c=>S.names.some(n=>[c.name,c.coName].some(m=>m&&snorm(m)===snorm(n))))||null}
+function stmtFill(mode){const {S}=stmt,tgt=stmtMatch(S),nb=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!==''&&v!=null));
+ const termM=+(S.term.match(/\d+/)||[0])[0],start=S.maturity&&termM?iso(addM(pd(S.maturity),-termM)):'';
+ const note=`${S.lender}${S.no?' #'+S.no:''}: balance ${money(S.balance)}${S.balanceDate?' on '+fd(pd(S.balanceDate)):''} (annual statement)${S.term?', '+S.term+' term':''}${S.payment?', payment '+money(S.payment)+'/month':''}.`;
+ const F=mode==='first'?nb({firstLender:S.lender,prior:S.balance,firstRate:S.rate,firstRateType:S.rateType,firstPayment:S.payment,firstMaturity:S.maturity})
+  :nb({lender:S.lender,lenderType:'B lender',position:'1st',amount:S.balance,rate:S.rate,rateType:S.rateType,termYrs:termM?Math.round(termM/12*100)/100:'',start,maturity:S.maturity});
+ let d;if(tgt){d={...tgt,...F};if(mode==='first'&&(!d.position||d.position==='1st'))d.position='2nd';if(!String(tgt.notes||'').includes(note))d.notes=[tgt.notes,(mode==='first'?'1st mortgage ':'')+note].filter(Boolean).join('\n');mergeId=tgt.id}
+ else{d={status:'Active',lastContact:iso(today),name:S.names[0]||'',coName:S.names[1]||'',address:S.address,...F,notes:(mode==='first'?'1st mortgage ':'')+note};if(mode==='first')d.position='2nd';mergeId=null}
+ const old=S.balanceDate&&days(pd(S.balanceDate))<-400,gone=S.maturity&&pd(S.maturity)<today;
+ prefill=d;editing='new';
+ pnote=`<div class="banner"><b>Filled from ${esc(stmt.name)}${S.no?' #'+esc(S.no):''}.</b> This mortgage is: <span class="btns" style="display:inline-flex;margin:4px 0"><button id="stOwn" ${mode==='own'?'class="pri" aria-pressed="true"':'aria-pressed="false"'}>Their own mortgage</button><button id="stFirst" ${mode==='first'?'class="pri" aria-pressed="true"':'aria-pressed="false"'}>1st mortgage ahead of my 2nd</button></span><br>${mode==='own'?'Filled the <b>Mortgage</b> section (lender, balance as amount, rate, term, start and maturity). Lender type set to B lender — change it if needed.':'Filled the <b>1st mortgage (for 2nd / 3rd position)</b> section and set Position to 2nd.'} ${tgt?`Added to <b>${esc(tgt.name)}</b> — only those boxes changed.`:'No matching client was found, so this starts a <b>new client</b>.'} Check, then Save.${stmt.ocr?'<br><b>Read with text recognition:</b> double-check the amounts and dates against the statement.':''}${old||gone?`<br><b style="color:var(--brick)">This statement looks old${S.balanceDate?' (balance on '+esc(fd(pd(S.balanceDate)))+')':''}${gone?' and the mortgage matured '+esc(fd(pd(S.maturity))):''}.</b> It has probably been renewed since — use the latest statement or renewal letter for current numbers.`:''}</div>`;
+ render()}
 /* Equitable Bank Annual Mortgage Statement (usually a ScanSnap scan → OCR). Used as the 1st mortgage of a 2nd-position client. */
 function parseEqStatement(t){
 const L=t.split('\n').map(x=>x.trim()).filter(Boolean),h=L.findIndex(x=>/Annual Mortgage Statement/i.test(x));
@@ -551,7 +566,7 @@ const termM=xnum(xm(/Term\s+(\d+)\s*months/i,A)),termY=xnum(xm(/Term\s+(\d+)\s*y
 const pay=xm(/Regular Payment\S*\s*\$([\d,.]+)/,A),date=xm(new RegExp('Date:\\s*'+XDATE),t);
 const deal=/existing mortgage\(s\)\s*is\/are to be discharged/i.test(t)?'Refinance':/purchase price/i.test(t)?'Purchase':'';
 return{name:xm(/Borrower:\s*(.+?)(?:\s+Date:|\n)/,t),phone:'',email:'',birthday:'',coName:xm(/Co-Borrower\(s\):\s*(.+?)(?:\s+Property Address:|\n)/,t),coPhone:'',coEmail:'',coBirthday:'',
-status:'Active',lastContact:iso(today),lender:'Equitable Bank',lenderType:'',position:{first:'1st',second:'2nd',third:'3rd'}[pos]||'',
+status:'Active',lastContact:iso(today),lender:'Equitable Bank',lenderType:'B lender',position:{first:'1st',second:'2nd',third:'3rd'}[pos]||'1st',
 amount:xnum(xm(/Principal Amount\s*\$([\d,.]+)/,A)),rate:xnum(xm(/(\d{1,2}\.\d{1,3})\s*%/,A)),rateType:fixed?'Fixed':pr?'Variable':'',spread:pr?(pr[1]==='+'?1:-1)*+pr[2]:'',
 termYrs:termM?Math.round(termM/12*100)/100:termY,amort:amM?Math.round(amM/12*100)/100:amY,
 start:xdt(xm(new RegExp('Date of Advance\\s+'+XDATE),A)),maturity:xdt(xm(new RegExp('Maturity Date\\s+'+XDATE),A)),
@@ -627,6 +642,7 @@ if(t.dataset.v){view=t.dataset.v;editing=null;render();return}
 if(t.id==='addBtn'){view='clients';editing='new';sel=null;prefill=null;pnote='';mergeId=null;render();return}
 if(t.id==='addLead'){view='clients';editing='new';sel=null;prefill={status:'Lead',lastContact:iso(today)};pnote='';mergeId=null;render();return}
 if(t.id==='loadBtn'){pickApp();return}
+if((t.id==='stOwn'||t.id==='stFirst')&&stmt&&editing==='new'){stmtFill(t.id==='stOwn'?'own':'first');return}
 if(t.dataset.open){e.preventDefault();view='clients';sel=t.dataset.open;editing=null;render();return}
 if(t.dataset.id){sel=t.dataset.id;editing=null;render();return}
 if(t.dataset.f){filt=t.dataset.f;render();return}
@@ -656,16 +672,8 @@ if(t.id==='appFile'){const file=t.files[0];t.value='';if(!file)return;
 view='clients';sel=null;editing=null;render();
 const box=document.querySelector('.prof');if(box)box.innerHTML='<p>Reading the application…</p>';
 try{const say=m=>{const bx=document.querySelector('.prof');if(bx)bx.innerHTML='<p>'+esc(m)+'</p>'};let got=await docText(file,say),rd=READERS.find(r=>r.test(got.text));if(rd&&rd.ocr&&!got.ocr){got=await docText(file,say,true);rd=READERS.find(r=>r.test(got.text))||rd}const txt=got.text;if(!rd)throw new Error('notvel');
-if(rd.first){const S=rd.parse(txt),norm=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');S.address=fixPostal(S.address);
- const key=S.address.match(/^\s*(\d+)\s+([A-Za-z]+)/),tgt=(key&&clients.find(c=>norm(c.address).startsWith(norm(key[1]+key[2]))))||clients.find(c=>S.names.some(n=>[c.name,c.coName].some(m=>m&&norm(m)===norm(n))));
- const F=Object.fromEntries(Object.entries({firstLender:S.lender,prior:S.balance,firstRate:S.rate,firstRateType:S.rateType,firstPayment:S.payment,firstMaturity:S.maturity}).filter(([,v])=>v!==''&&v!=null));
- const note=`1st mortgage ${S.lender}${S.no?' #'+S.no:''}: balance ${money(S.balance)}${S.balanceDate?' on '+fd(pd(S.balanceDate)):''} (annual statement)${S.term?', '+S.term+' term':''}.`;
- let d;if(tgt){d={...tgt,...F};if(!d.position||d.position==='1st')d.position='2nd';d.notes=[tgt.notes,note].filter(Boolean).join('\n');mergeId=tgt.id}
- else{d={status:'Active',lastContact:iso(today),name:S.names[0]||'',coName:S.names[1]||'',address:S.address,position:'2nd',...F,notes:note};mergeId=null}
- const old=S.balanceDate&&days(pd(S.balanceDate))<-400,gone=S.maturity&&pd(S.maturity)<today;
- prefill=d;editing='new';ptab='mortgage';
- pnote=`<div class="banner"><b>Filled the 1st mortgage from ${esc(rd.name)}${S.no?' #'+esc(S.no):''}.</b> ${tgt?`Added to <b>${esc(tgt.name)}</b> (matched by ${key&&norm(tgt.address).startsWith(norm(key[1]+key[2]))?'property address':'name'}) — only the 1st-mortgage boxes changed. Check them, then Save.`:'No client with this property or name was found, so this starts a <b>new client</b> (2nd position). If the deal is already in Client Desk under another name or address, press Cancel and tell Claude.'}${got.ocr?'<br><b>Read with text recognition:</b> double-check the amounts and dates against the statement.':''}${old||gone?`<br><b style="color:var(--brick)">This statement looks old${S.balanceDate?' (balance on '+esc(fd(pd(S.balanceDate)))+')':''}${gone?' and the 1st mortgage matured '+esc(fd(pd(S.maturity))):''}.</b> Use the latest statement or renewal letter for current numbers.`:''}</div>`;
- render();return}
+if(rd.first){const S=rd.parse(txt);S.address=fixPostal(S.address.replace(/\s*;\s*/g,', '));stmt={S,name:rd.name,ocr:got.ocr,file:file.name};
+ const m=stmtMatch(S);stmtFill(m&&m.position&&m.position!=='1st'&&m.lender?'first':'own');return}
 const d=rd.parse(txt),miss=[];d.address=fixPostal(d.address);if(!d.phone)miss.push('Phone');if(!d.birthday)miss.push('Birthday');
 if(prime!==''){const p=+prime,diff=d.rate!==''?Math.round((d.rate-p)*100)/100:null;d.notes=[d.notes,`Prime when loaded (${fd(today)}): ${p.toFixed(2)}%`+(diff!==null?` — rate ${d.rate}% = prime ${diff<0?'−':'+'} ${Math.abs(diff).toFixed(2)}%`:'')].filter(Boolean).join('\n')}else miss.push('Current prime rate (set it under Settings)');
 if(d.position&&d.position!=='1st'){if(d.prior==='')miss.push('1st mortgage details (lender, balance, rate, maturity)');else if(!d.firstMaturity)miss.push('1st mortgage maturity date');}
