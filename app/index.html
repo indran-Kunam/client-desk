@@ -19,6 +19,7 @@ h1,h2,h3{margin:0;line-height:1.05;font-weight:700}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;min-height:40px;padding:0 16px;border-radius:6px;border:1px solid var(--ink);background:transparent}
 button.pri{background:var(--brick);border-color:var(--brick);color:#fff}
+a.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:6px;border:1px solid var(--ink);text-decoration:none;color:inherit}a.btn.pri{background:var(--brick);border-color:var(--brick);color:#fff}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--brick);outline-offset:2px}
 input,select,textarea{font-size:15px;width:100%;min-height:40px;padding:7px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--panel)}
 .wrap{max-width:1400px;margin:0 auto;padding:0 18px}
@@ -269,7 +270,7 @@ async function gCreate(name,parent,tag,text,mime='application/json'){const bnd='
 const body=`--${bnd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name,parents:[parent],mimeType:mime,appProperties:tag?{clientdesk:tag}:undefined})}\r\n--${bnd}\r\nContent-Type: ${mime}\r\n\r\n${text}\r\n--${bnd}--`;
 return(await gf(UPLOAD+'/files?uploadType=multipart&fields=id,version',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+bnd},body})).json()}
 function driveStore(){let root=null,fileId=null;const ensure=async()=>{if(!root)root=await gFolder('root','Client Desk');if(!fileId){const f=(await gq(`name='${DATA_FILE}' and trashed=false and appProperties has { key='clientdesk' and value='data' }`))[0];fileId=f?f.id:null}};
-return{kind:'drive',get label(){return 'Google Drive'+(gEmail?' ('+gEmail+')':'')+' › Client Desk'},
+return{kind:'drive',get folderUrl(){return root?'https://drive.google.com/drive/folders/'+encodeURIComponent(root):''},get label(){return 'Google Drive'+(gEmail?' ('+gEmail+')':'')+' › Client Desk'},
 async load(){await ensure();if(!fileId)return null;const m=await (await gf(DRIVE+'/files/'+fileId+'?fields=version')).json();return{text:await (await gf(DRIVE+'/files/'+fileId+'?alt=media')).text(),stamp:m.version}},
 async stampNow(){await ensure();if(!fileId)return null;return(await (await gf(DRIVE+'/files/'+fileId+'?fields=version')).json()).version},
 async save(text){await ensure();if(!fileId){const r=await gCreate(DATA_FILE,root,'data',text);fileId=r.id;return r.version}
@@ -416,7 +417,7 @@ ${m.map((x,i)=>`<div class="bar"><span>${names[i]}${x.n?' ('+x.n+')':''}</span><
 
 function settingsView(){
 $('#main').innerHTML=`<div class="two">
-<div class="card"><h2>Where your data is</h2><p style="margin:0">Saved in <b>${esc(DATA_FILE)}</b> in <b>${esc(store?.label||'')}</b>. A dated copy goes into its “${BACKUP_DIR}” folder once a day (the last ${KEEP_BACKUPS} are kept).</p>
+<div class="card"><h2>Where your data is</h2><p style="margin:0">Saved in <b>${esc(DATA_FILE)}</b> in <b>${esc(store?.label||'')}</b>. A dated copy goes into its “${BACKUP_DIR}” folder once a day (the last ${KEEP_BACKUPS} are kept).</p>${store?.folderUrl?`<div class="btns"><a class="btn pri" href="${esc(store.folderUrl)}" target="_blank" rel="noopener">Open in Google Drive</a></div>`:''}
 <div class="btns">${canDrive&&store?.kind!=='drive'?'<button class="pri" id="toDrive">Move my data to Google Drive</button>':''}${canFolder?`<button id="pickFolder">${store?.kind==='folder'?'Change data folder':'Use a folder on this computer'}</button>`:''}<button id="importJson">Open a data file (.json)</button></div>
 <p class="note">${store?.kind==='drive'?'Your phone and computer both use this Google Drive file, so changes show up on both.':'Only this computer can see this folder. Move to Google Drive to use Client Desk on your phone as well.'}</p><p class="note" id="dmsg"></p></div>
 ${store?.kind==='drive'?`<div class="card"><h2>Other devices</h2><p style="margin:0">Left Client Desk open on another computer or phone? Close it from here. Within about a minute it hides your clients and asks for a Google sign-in again.</p><div class="btns"><button class="danger" id="closeOthers">Close Client Desk on my other devices</button></div><p class="note" id="cmsg"></p></div>`:''}

@@ -14,6 +14,7 @@ An offline Windows mortgage-client CRM. One file does everything: `app/index.htm
 ## Phone / web version
 - Hosted on GitHub Pages at https://indran-kunam.github.io/client-desk/ (root `index.html` redirects to `app/`). PWA: `app/manifest.webmanifest`, `app/sw.js` (**bump `VERSION` in sw.js on every release** so devices update), icons `icon-192/512/maskable-512.png`.
 - Storage is pluggable: `store` = `folderStore(dir)` (desktop File System Access) or `driveStore()` (Google Drive REST, scope `drive.file email`, Google Identity Services token client, client ID in `app/config.js`). Mode remembered in localStorage `cd-mode`. Drive files are tagged with `appProperties.clientdesk` = `root` (folder "Client Desk"), `data` (ClientDesk-data.json), `backups` (folder). Conflict check uses the Drive file `version`.
+- Settings → 'Where your data is' shows `store.label`; in Drive mode an 'Open in Google Drive' link (`store.folderUrl`, the Client Desk folder id `root`).
 - Settings: "Move my data to Google Drive" (uploads current data unless Drive already has some), "Open a data file (.json)" (replace data after confirm).
 - Test Drive mode in headless Chromium by mocking `google.accounts.oauth2` and routing `www.googleapis.com` to an in-memory fake; phone viewport 390x844. Use made-up names only; never commit test data.
 
